@@ -33,6 +33,7 @@ import { readCharacterFile, buildFullSystemPrompt } from "@/lib/character-import
 import { Character as CharacterType, CharacterBook, CharacterBookEntry, ProviderProfile, Instruction, InstructionRole, InstructionPosition, InstructionPreset } from "@/lib/types";
 import { parseRoleplayText, getSegmentClasses, TextSegment } from "@/lib/text-formatter";
 import * as ui from "@/components/chat/styles";
+import { autoMaxTokens } from "@/lib/token-limits";
 
 interface ModelCost {
   currency?: string;
@@ -318,7 +319,7 @@ export function SettingsModal({
   const selectModel = (modelId: string) => {
     const existing = activeProviderModels.find(m => m.id === modelId);
     const model = existing || { id: modelId, name: modelId, provider: activeProvider } as Model | FetchedModel;
-    const maxOutput = model.max_tokens || 4000;
+    const maxOutput = autoMaxTokens(model);
     const maxContext = model.context || 128000;
     const newMaxTokens = maxOutput;
     const newMaxContext = maxContext;
@@ -1330,7 +1331,7 @@ export function SettingsModal({
                         setGlobalSettings({ 
                           ...globalSettings, 
                           useCustomSize: false,
-                          maxTokens: selectedModel.max_tokens || 4000,
+                          maxTokens: autoMaxTokens(selectedModel),
                           maxContextTokens: selectedModel.context || 128000
                         });
                       } else {

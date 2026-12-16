@@ -22,6 +22,14 @@ export function extractErrorMessage(value: unknown): string {
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
 
+    // OpenRouter wraps the real model provider's error:
+    // { message: "Provider returned error", metadata: { provider_name, raw } }
+    const metadata = record.metadata as { raw?: unknown; provider_name?: unknown } | undefined;
+    if (typeof record.message === "string" && metadata?.raw) {
+      const provider = typeof metadata.provider_name === "string" ? metadata.provider_name : "";
+      return `${record.message}${provider ? ` (${provider})` : ""}: ${rawProviderMessage(metadata.raw)}`;
+    }
+
     const nested = record.error || record.message || record.detail || record.description;
     const extracted = extractErrorMessage(nested);
     if (extracted && extracted !== "An unknown error occurred.") {
@@ -37,4 +45,17 @@ export function extractErrorMessage(value: unknown): string {
   }
 
   return "An unknown error occurred.";
+}
+
+/** The provider's own error, which OpenRouter passes on as a JSON string or object. */
+function rawProviderMessage(raw: unknown): string {
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return raw.trim().slice(0, 500);
+    }
+  }
+  return extractErrorMessage(value).slice(0, 500);
 }

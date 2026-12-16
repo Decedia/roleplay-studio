@@ -1259,7 +1259,8 @@ export const chatWithOpenRouter: ChatFunction = async (
     }
 
     const content = data.choices?.[0]?.message?.content || "";
-    const thinking = data.choices?.[0]?.message?.reasoning_content || "";
+    // OpenRouter names the thinking field "reasoning"; some routes still use "reasoning_content".
+    const thinking = data.choices?.[0]?.message?.reasoning || data.choices?.[0]?.message?.reasoning_content || "";
 
     return { content, thinking };
   } catch (error) {
@@ -1358,14 +1359,16 @@ export const streamWithOpenRouter = async (
               const data = JSON.parse(jsonStr);
               
               if (data.error) {
-                onChunk({ error: data.error });
+                onChunk({ error: extractErrorMessage(data.error) });
                 return;
               }
               
               const delta = data.choices?.[0]?.delta;
               
-              if (delta?.reasoning_content) {
-                fullThinking += delta.reasoning_content;
+              // OpenRouter streams thinking as "reasoning"; some routes still use "reasoning_content".
+              const reasoning = delta?.reasoning || delta?.reasoning_content;
+              if (reasoning) {
+                fullThinking += reasoning;
                 onChunk({ thinking: fullThinking });
               }
               

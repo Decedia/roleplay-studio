@@ -43,6 +43,7 @@ import * as ui from "@/components/chat/styles";
 import { getLogs, clearLogs, exportLogs } from "@/lib/debugLogger";
 import { loadConversations as loadConversationsFromDB, saveConversation as saveConversationToDB, deleteConversation as deleteConversationFromDB, clearConversations, migrateConversationsFromLocalStorage } from "@/lib/conversationStorage";
 import { extractErrorMessage } from "@/lib/errorUtils";
+import { AUTO_MAX_OUTPUT_TOKENS, autoMaxTokens } from "@/lib/token-limits";
 
 // Default generator system prompt for SillyTavern character creation.
 // The generator interviews the user first and only writes the character card
@@ -1558,6 +1559,11 @@ export default function Chat() {
             ...DEFAULT_GLOBAL_SETTINGS.summarization,
             ...(parsed.summarization || {}),
           },
+          // Older versions copied the model's full output limit here (1M for
+          // some models), which providers reject. Custom sizes are kept.
+          ...(!parsed.useCustomSize && parsed.maxTokens > AUTO_MAX_OUTPUT_TOKENS
+            ? { maxTokens: AUTO_MAX_OUTPUT_TOKENS }
+            : {}),
         });
       } catch (e) {
         console.error("Failed to parse global settings:", e);
@@ -2252,7 +2258,7 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
            : {
                ...prev,
                modelId: selectedModelId,
-               maxTokens: selectedModel?.max_tokens || prev.maxTokens,
+               maxTokens: selectedModel ? autoMaxTokens(selectedModel) : prev.maxTokens,
                maxContextTokens: selectedModel?.context || prev.maxContextTokens,
              });
        }
@@ -2307,7 +2313,7 @@ if (modelsResult.models.length > 0) {
              setGlobalSettings(prev => ({
                ...prev,
                modelId: firstModel.id,
-               maxTokens: firstModel.max_tokens || prev.maxTokens,
+               maxTokens: autoMaxTokens(firstModel),
                maxContextTokens: firstModel.context || prev.maxContextTokens
              }));
            }
