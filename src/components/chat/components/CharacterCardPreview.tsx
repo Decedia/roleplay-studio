@@ -61,21 +61,21 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
   const hasAdvanced = !!(data.system_prompt || data.systemPrompt || data.post_history_instructions || data.postHistoryInstructions || data.creator_notes || data.creatorNotes || data.mes_example || data.mesExample);
 
   return (
-    <Card className="bg-ink-raised border border-line rounded-2xl overflow-hidden shadow-xl">
+    <Card className="bg-raised border border-line rounded-2xl overflow-hidden shadow-xl">
       {/* Hero header */}
-      <div className="relative bg-ink-raised border-b border-line p-5 sm:p-6">
+      <div className="relative bg-raised border-b border-line p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <div className="flex-shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center shadow-lg ">
-            <span className="text-2xl sm:text-3xl text-parchment font-bold">{getInitials(data.name)}</span>
+          <div className="flex-shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center shadow-lg ">
+            <span className="text-2xl sm:text-3xl text-fg font-bold">{getInitials(data.name)}</span>
           </div>
           <div className="flex-1 min-w-0 pt-1">
-            <h3 className="text-xl sm:text-2xl font-bold text-parchment tracking-tight">{data.name || "Unnamed Character"}</h3>
+            <h3 className="text-xl sm:text-2xl font-bold text-fg tracking-tight">{data.name || "Unnamed Character"}</h3>
             {hasTags && (
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {data.tags!.slice(0, 6).map((tag, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-ink-hover/80 text-parchment-soft border border-line-strong/60"
+                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-sunken/80 text-fg-soft border border-line-strong/60"
                   >
                     {tag}
                   </span>
@@ -88,7 +88,7 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
         {/* Description */}
         {data.description && (
           <div className="mt-5">
-            <p className="text-sm text-parchment-soft leading-relaxed whitespace-pre-wrap">{data.description}</p>
+            <p className="text-sm text-fg-soft leading-relaxed whitespace-pre-wrap">{data.description}</p>
           </div>
         )}
 
@@ -96,13 +96,13 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
         {greeting && (
           <div className="mt-5">
             <div className="flex items-center gap-2 mb-2">
-              <div className="p-1 rounded-md bg-ember/10">
-                <MessageSquare className="w-3.5 h-3.5 text-ember-soft" />
+              <div className="p-1 rounded-md bg-pen/10">
+                <MessageSquare className="w-3.5 h-3.5 text-pen-soft" />
               </div>
-              <span className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">First Message</span>
+              <span className="text-xs font-semibold text-fg-muted uppercase tracking-wider">First Message</span>
             </div>
-            <div className="bg-ink-hover/60 border border-line-strong/60 rounded-xl px-4 py-3">
-              <p className="text-sm text-parchment leading-relaxed">{greeting}</p>
+            <div className="bg-sunken/60 border border-line-strong/60 rounded-xl px-4 py-3">
+              <p className="text-sm text-fg leading-relaxed">{greeting}</p>
             </div>
           </div>
         )}
@@ -112,10 +112,10 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
           <div className="mt-5">
             <button
               onClick={() => setExpanded(!expanded)}
-              className="flex items-center gap-2 text-xs font-semibold text-parchment-muted hover:text-parchment transition-colors"
+              className="flex items-center gap-2 text-xs font-semibold text-fg-muted hover:text-fg transition-colors"
             >
-              <div className="p-1 rounded-md bg-ember/10">
-                <MessageSquare className="w-3.5 h-3.5 text-ember" />
+              <div className="p-1 rounded-md bg-pen/10">
+                <MessageSquare className="w-3.5 h-3.5 text-pen" />
               </div>
               <span className="flex-1">{alternateGreetings.length} Alternate Greeting{alternateGreetings.length !== 1 ? "s" : ""}</span>
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -123,8 +123,8 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
             {expanded && (
               <div className="mt-3 space-y-2">
                 {alternateGreetings.map((greeting, idx) => (
-                  <div key={idx} className="bg-ink-hover/60 border border-line-strong/60 rounded-xl px-4 py-3">
-                    <p className="text-sm text-parchment leading-relaxed">{greeting}</p>
+                  <div key={idx} className="bg-sunken/60 border border-line-strong/60 rounded-xl px-4 py-3">
+                    <p className="text-sm text-fg leading-relaxed">{greeting}</p>
                   </div>
                 ))}
               </div>
@@ -136,13 +136,13 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
         {hasScenario && (
           <div className="mt-5">
             <div className="flex items-center gap-2 mb-2">
-              <div className="p-1 rounded-md bg-ember/10">
-                <BookOpen className="w-3.5 h-3.5 text-ember" />
+              <div className="p-1 rounded-md bg-pen/10">
+                <BookOpen className="w-3.5 h-3.5 text-pen" />
               </div>
-              <span className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Scenario</span>
+              <span className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Scenario</span>
             </div>
-            <div className="bg-ink-hover/60 border border-line-strong/60 rounded-xl px-4 py-3">
-              <p className="text-sm text-parchment leading-relaxed">{data.scenario}</p>
+            <div className="bg-sunken/60 border border-line-strong/60 rounded-xl px-4 py-3">
+              <p className="text-sm text-fg leading-relaxed">{data.scenario}</p>
             </div>
           </div>
         )}
@@ -152,10 +152,10 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
           <div className="mt-5">
             <button
               onClick={() => setShowAdvanced(!showAdvanced)}
-              className="flex items-center gap-2 text-xs font-semibold text-parchment-muted hover:text-parchment transition-colors"
+              className="flex items-center gap-2 text-xs font-semibold text-fg-muted hover:text-fg transition-colors"
             >
               <div className="p-1 rounded-md bg-line-strong/50">
-                <FileText className="w-3.5 h-3.5 text-parchment-muted" />
+                <FileText className="w-3.5 h-3.5 text-fg-muted" />
               </div>
               <span className="flex-1">Advanced Fields</span>
               {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -164,26 +164,26 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
               <div className="mt-3 space-y-3">
                 {(data.system_prompt || data.systemPrompt) && (
                   <div>
-                    <span className="text-[11px] font-medium text-parchment-muted uppercase tracking-wider">System Prompt</span>
-                    <p className="text-sm text-parchment-soft mt-1 bg-ink-hover/60 rounded-lg px-3 py-2 border border-line-strong/60">{data.system_prompt || data.systemPrompt}</p>
+                    <span className="text-[11px] font-medium text-fg-muted uppercase tracking-wider">System Prompt</span>
+                    <p className="text-sm text-fg-soft mt-1 bg-sunken/60 rounded-lg px-3 py-2 border border-line-strong/60">{data.system_prompt || data.systemPrompt}</p>
                   </div>
                 )}
                 {(data.post_history_instructions || data.postHistoryInstructions) && (
                   <div>
-                    <span className="text-[11px] font-medium text-parchment-muted uppercase tracking-wider">Post-History Instructions</span>
-                    <p className="text-sm text-parchment-soft mt-1 bg-ink-hover/60 rounded-lg px-3 py-2 border border-line-strong/60">{data.post_history_instructions || data.postHistoryInstructions}</p>
+                    <span className="text-[11px] font-medium text-fg-muted uppercase tracking-wider">Post-History Instructions</span>
+                    <p className="text-sm text-fg-soft mt-1 bg-sunken/60 rounded-lg px-3 py-2 border border-line-strong/60">{data.post_history_instructions || data.postHistoryInstructions}</p>
                   </div>
                 )}
                 {(data.creator_notes || data.creatorNotes) && (
                   <div>
-                    <span className="text-[11px] font-medium text-parchment-muted uppercase tracking-wider">Creator Notes</span>
-                    <p className="text-sm text-parchment-soft mt-1 bg-ink-hover/60 rounded-lg px-3 py-2 border border-line-strong/60">{data.creator_notes || data.creatorNotes}</p>
+                    <span className="text-[11px] font-medium text-fg-muted uppercase tracking-wider">Creator Notes</span>
+                    <p className="text-sm text-fg-soft mt-1 bg-sunken/60 rounded-lg px-3 py-2 border border-line-strong/60">{data.creator_notes || data.creatorNotes}</p>
                   </div>
                 )}
                 {(data.mes_example || data.mesExample) && (
                   <div>
-                    <span className="text-[11px] font-medium text-parchment-muted uppercase tracking-wider">Example Dialogue</span>
-                    <p className="text-sm text-parchment-soft mt-1 bg-ink-hover/60 rounded-lg px-3 py-2 border border-line-strong/60 whitespace-pre-wrap">{data.mes_example || data.mesExample}</p>
+                    <span className="text-[11px] font-medium text-fg-muted uppercase tracking-wider">Example Dialogue</span>
+                    <p className="text-sm text-fg-soft mt-1 bg-sunken/60 rounded-lg px-3 py-2 border border-line-strong/60 whitespace-pre-wrap">{data.mes_example || data.mesExample}</p>
                   </div>
                 )}
               </div>
@@ -193,11 +193,11 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
       </div>
 
       {/* Actions footer */}
-      <div className="bg-ink-raised/80 border-t border-line px-5 py-3.5 sm:px-6">
+      <div className="bg-raised/80 border-t border-line px-5 py-3.5 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             onClick={() => onSave?.(data)}
-            className="flex items-center gap-2 bg-ember hover:bg-ember-soft text-ink shadow-lg"
+            className="flex items-center gap-2 bg-pen hover:bg-pen-soft text-page shadow-lg"
           >
             <Save className="w-4 h-4" />
             Save Character

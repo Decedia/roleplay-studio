@@ -33,7 +33,7 @@ import { CharacterBook, ProviderProfile, GeneratorConversation, Instruction, Ins
 import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/components/chat/utils/macroUtils";
 
 // Import from modular chat structure
-import { ThinkingSection, FormattedText, SettingsModal, ChatInput, CharacterCardPreview, SpeakerParts, hasSpeakerTags } from "@/components/chat/components";
+import { ThinkingSection, FormattedText, SettingsModal, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -933,10 +933,10 @@ type InputMode = "free" | "say" | "do" | "narrate";
 // Each button starts a formatted part at the cursor. The marks are inserted
 // for the user, so a message can mix speech, actions and narration freely.
 const INPUT_MODES: { id: InputMode; label: string; hint: string; open: string; close: string }[] = [
-  { id: "free", label: "Free", hint: "Type without formatting", open: "", close: "" },
-  { id: "say", label: "Say", hint: "Next text is speech: \"like this\"", open: "\"", close: "\"" },
-  { id: "do", label: "Do", hint: "Next text is an action: *like this*", open: "*", close: "*" },
-  { id: "narrate", label: "Narrate", hint: "Next text is a scene note: [Narration: …]", open: "[Narration: ", close: "]" },
+  { id: "free", label: "Free", hint: "Mix speech and actions as you like", open: "", close: "" },
+  { id: "say", label: "Say", hint: "Shows as speech under your name", open: "\"", close: "\"" },
+  { id: "do", label: "Do", hint: "Shows as an italic action", open: "*", close: "*" },
+  { id: "narrate", label: "Narrate", hint: "A note to the storyteller, not said aloud", open: "[Narration: ", close: "]" },
 ];
 
 /** Removes formatted parts that were started but left empty. */
@@ -3452,7 +3452,7 @@ if (modelsResult.models.length > 0) {
         onClick={() => openChat(row.conversation)}
         className={`w-full flex items-center gap-3 text-left transition-colors ${
           compact ? "px-2 py-2 rounded-xl" : "px-2 py-3 border-b border-line"
-        } ${active ? "bg-ink-hover" : "hover:bg-ink-hover"}`}
+        } ${active ? "bg-sunken" : "hover:bg-sunken"}`}
       >
         {row.character.avatar ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -3463,18 +3463,18 @@ if (modelsResult.models.length > 0) {
           />
         ) : (
           <span
-            className={`${compact ? "w-9 h-9 text-sm" : "w-12 h-12 text-lg"} rounded-full bg-ink-hover border border-line-strong text-parchment-soft font-story flex items-center justify-center flex-shrink-0`}
+            className={`${compact ? "w-9 h-9 text-sm" : "w-12 h-12 text-lg"} rounded-full bg-sunken border border-line-strong text-fg-soft font-story flex items-center justify-center flex-shrink-0`}
           >
             {row.character.name.charAt(0).toUpperCase()}
           </span>
         )}
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
-            <span className={`${compact ? "text-sm" : "text-[15px]"} font-medium text-parchment truncate`}>{row.character.name}</span>
-            <span className="text-[11px] text-parchment-muted flex-shrink-0">{formatChatTime(row.conversation.updatedAt)}</span>
+            <span className={`${compact ? "text-sm" : "text-[15px]"} font-medium text-fg truncate`}>{row.character.name}</span>
+            <span className="text-[11px] text-fg-muted flex-shrink-0">{formatChatTime(row.conversation.updatedAt)}</span>
           </span>
-          <span className={`block ${compact ? "text-xs" : "text-[13px]"} text-parchment-muted truncate`}>{row.preview || "No messages yet"}</span>
-          {!compact && <span className="block text-[11px] text-parchment-muted mt-0.5">as {row.persona.name}</span>}
+          <span className={`block ${compact ? "text-xs" : "text-[13px]"} text-fg-muted truncate`}>{row.preview || "No messages yet"}</span>
+          {!compact && <span className="block text-[11px] text-fg-muted mt-0.5">as {row.persona.name}</span>}
         </span>
       </button>
     );
@@ -3529,36 +3529,36 @@ if (modelsResult.models.length > 0) {
   return (
     <div className={ui.layout.main}>
       {/* Left rail: recent chats + library (desktop) */}
-      <aside className="hidden lg:flex flex-col fixed left-0 top-0 bottom-0 w-[264px] z-40 bg-ink-raised border-r border-line">
+      <aside className="hidden lg:flex flex-col fixed left-0 top-0 bottom-0 w-[264px] z-40 bg-raised border-r border-line">
         <div className="flex items-center gap-2.5 px-4 h-[72px] flex-shrink-0">
           <button onClick={() => setView("home")} className="flex items-center gap-2.5 min-w-0 flex-1 text-left" aria-label="Home">
-            <span className="w-8 h-8 rounded-lg bg-ember text-ink font-story font-semibold flex items-center justify-center flex-shrink-0">R</span>
-            <span className="font-story text-[17px] font-semibold text-parchment truncate">Roleplay Studio</span>
+            <span className="w-8 h-8 rounded-lg bg-pen text-page font-story font-semibold flex items-center justify-center flex-shrink-0">R</span>
+            <span className="font-story text-[17px] font-semibold text-fg truncate">Roleplay Studio</span>
           </button>
         </div>
         <div className="px-3 flex flex-col gap-2">
           <button
             onClick={startNewChat}
-            className="h-11 rounded-xl border border-line-strong text-sm font-medium text-parchment hover:bg-ink-hover transition-colors flex items-center justify-center gap-2"
+            className="h-11 rounded-xl border border-line-strong text-sm font-medium text-fg hover:bg-sunken transition-colors flex items-center justify-center gap-2"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
             New chat
           </button>
-          <label className="flex items-center gap-2 h-10 px-3 rounded-xl bg-ink text-parchment-muted border border-line focus-within:border-line-strong">
+          <label className="flex items-center gap-2 h-10 px-3 rounded-xl bg-page text-fg-muted border border-line focus-within:border-line-strong">
             <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="m20 20-3.5-3.5" /></svg>
             <input
               value={chatSearch}
               onChange={(e) => setChatSearch(e.target.value)}
               placeholder="Search chats"
               aria-label="Search chats"
-              className="flex-1 min-w-0 bg-transparent text-sm text-parchment placeholder-parchment-muted focus:outline-none focus-visible:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:outline-none"
             />
           </label>
         </div>
-        <div className="mt-4 px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-parchment-muted">Recent</div>
+        <div className="mt-4 px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">Recent</div>
         <nav className="flex-1 overflow-y-auto px-3 py-2 flex flex-col gap-0.5" aria-label="Recent chats">
           {recentChats.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-parchment-muted">{chatSearch ? "No chats match." : "No chats yet. Start one with New chat."}</p>
+            <p className="px-2 py-3 text-xs text-fg-muted">{chatSearch ? "No chats match." : "No chats yet. Start one with New chat."}</p>
           ) : (
             recentChats.map((row) => renderChatRow(row, true))
           )}
@@ -3573,7 +3573,7 @@ if (modelsResult.models.length > 0) {
             <button
               key={item.label}
               onClick={item.onClick}
-              className="h-10 rounded-lg text-[13px] text-parchment-soft hover:text-parchment hover:bg-ink-hover transition-colors"
+              className="h-10 rounded-lg text-[13px] text-fg-soft hover:text-fg hover:bg-sunken transition-colors"
             >
               {item.label}
             </button>
@@ -3583,7 +3583,7 @@ if (modelsResult.models.length > 0) {
 
       {/* Bottom tabs (phone) on list screens */}
       {(view === "home" || view === "personas" || view === "characters" || view === "conversations") && (
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 h-16 bg-ink-raised border-t border-line grid grid-cols-4" aria-label="Main">
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 h-16 bg-raised border-t border-line grid grid-cols-4" aria-label="Main">
           {[
             { label: "Chats", active: view === "home", onClick: () => setView("home"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v11H8l-4 4z" /> },
             { label: "New chat", active: view === "characters" || view === "conversations", onClick: startNewChat, icon: <path strokeLinecap="round" d="M12 5v14M5 12h14" /> },
@@ -3594,7 +3594,7 @@ if (modelsResult.models.length > 0) {
               key={tab.label}
               onClick={tab.onClick}
               aria-current={tab.active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] ${tab.active ? "text-ember font-semibold" : "text-parchment-muted"}`}
+              className={`flex flex-col items-center justify-center gap-1 text-[11px] ${tab.active ? "text-pen font-semibold" : "text-fg-muted"}`}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">{tab.icon}</svg>
               {tab.label}
@@ -3604,17 +3604,17 @@ if (modelsResult.models.length > 0) {
       )}
 
       {/* Header - Fixed on top for all views on mobile */}
-      <header className={`flex-shrink-0 z-50 fixed top-0 left-0 lg:left-[264px] right-0 bg-ink/90 backdrop-blur-xl border-b border-line`}>
+      <header className={`flex-shrink-0 z-50 fixed top-0 left-0 lg:left-[264px] right-0 bg-page/90 backdrop-blur-xl border-b border-line`}>
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 overflow-hidden">
               {view !== "home" && (
           <button
                     onClick={() => goBack()}
-                    className="p-1.5 sm:p-2 hover:bg-ink-hover rounded-lg transition-colors flex-shrink-0"
+                    className="p-1.5 sm:p-2 hover:bg-sunken rounded-lg transition-colors flex-shrink-0"
                   >
                     <svg
-                      className="w-4 sm:w-5 h-4 sm:h-5 text-parchment-muted"
+                      className="w-4 sm:w-5 h-4 sm:h-5 text-fg-muted"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -3628,9 +3628,9 @@ if (modelsResult.models.length > 0) {
                     </svg>
                   </button>
               )}
-              <div className="w-8 sm:w-10 h-8 sm:h-10 rounded-lg sm:rounded-xl bg-ember text-ink flex lg:hidden items-center justify-center flex-shrink-0">
+              <div className={`w-8 sm:w-10 h-8 sm:h-10 rounded-lg sm:rounded-xl bg-pen text-page ${view === "chat" ? "hidden" : "flex lg:hidden"} items-center justify-center flex-shrink-0`}>
                 <svg
-                  className="w-5 sm:w-6 h-5 sm:h-6 text-ink"
+                  className="w-5 sm:w-6 h-5 sm:h-6 text-page"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -3644,7 +3644,7 @@ if (modelsResult.models.length > 0) {
                 </svg>
               </div>
               <div className="min-w-0 flex-1 overflow-hidden">
-                <h1 className={`text-lg sm:text-xl font-semibold text-parchment truncate ${view === "chat" ? "font-story" : ""}`}>
+                <h1 className={`text-lg sm:text-xl text-fg truncate ${view === "chat" ? "font-story font-medium" : "font-semibold"}`}>
                   {view === "home"
                     ? "Roleplay Studio"
                     : view === "chat" && selectedPersona && selectedCharacter
@@ -3655,8 +3655,10 @@ if (modelsResult.models.length > 0) {
                     ? "Pick a character"
                     : "Roleplay Studio"}
                 </h1>
-                <p className="text-sm text-parchment-muted truncate">
-                  {view === "home"
+                <p className={`truncate ${view === "chat" ? "font-mono text-[11px] uppercase tracking-[0.08em] text-fg-muted" : "text-sm text-fg-muted"}`}>
+                  {view === "chat" && currentConversation
+                    ? `with ${selectedPersona?.name ?? "you"} · ${currentConversation.messages.filter(m => !m.isContinue).length} lines`
+                    : view === "home"
                     ? "Choose what you want to do"
                     : view === "personas"
                     ? "Roleplay with AI"
@@ -3676,38 +3678,40 @@ if (modelsResult.models.length > 0) {
               {view === "chat" && currentConversation && (
                 <button
                   onClick={() => setShowScenePanel(true)}
-                  className="xl:hidden h-9 px-3 rounded-lg border border-line-strong text-sm text-parchment hover:bg-ink-hover transition-colors"
+                  className="xl:hidden w-11 h-11 flex items-center justify-center rounded-xl text-fg-soft hover:bg-sunken transition-colors"
+                  aria-label="Open scene panel"
+                  title="Scene"
                 >
-                  Scene
+                  <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg>
                 </button>
               )}
               <button
                 onClick={() => setShowHeaderActions(!showHeaderActions)}
-                className="p-1.5 sm:p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                className="p-1.5 sm:p-2 hover:bg-sunken rounded-lg transition-colors"
                 title="More options"
               >
-                <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
               </button>
               
               {/* Dropdown Menu */}
               {showHeaderActions && (
-                <div className="absolute right-0 top-full mt-0 w-56 bg-ink-raised border border-line rounded-xl shadow-xl z-50 overflow-hidden">
+                <div className="absolute right-0 top-full mt-0 w-56 bg-raised border border-line rounded-xl shadow-xl z-50 overflow-hidden">
                   {/* Models */}
                   <button
                     onClick={() => {
                       setShowModelsModal(true);
                       setShowHeaderActions(false);
                     }}
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-ink-hover transition-colors text-left"
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-sunken transition-colors text-left"
                   >
-                    <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>
                     <div>
-                      <div className="text-sm text-parchment">Models</div>
-                      <div className="text-xs text-parchment-muted">Select AI model and providers</div>
+                      <div className="text-sm text-fg">Models</div>
+                      <div className="text-xs text-fg-muted">Select AI model and providers</div>
                     </div>
                     </button>
 
@@ -3717,29 +3721,29 @@ if (modelsResult.models.length > 0) {
                        setShowUtilitiesModal(true);
                        setShowHeaderActions(false);
                      }}
-                     className="w-full flex items-center gap-3 px-4 py-3 hover:bg-ink-hover transition-colors text-left"
+                     className="w-full flex items-center gap-3 px-4 py-3 hover:bg-sunken transition-colors text-left"
                    >
-                    <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     </svg>
                     <div>
-                     <div className="text-sm text-parchment">Utilities</div>
-                        <div className="text-xs text-parchment-muted">Tags, summarize, debug, logs</div>
+                     <div className="text-sm text-fg">Utilities</div>
+                        <div className="text-xs text-fg-muted">Tags, summarize, debug, logs</div>
                      </div>
                    </button>
 
                    {/* Dedicated Instructions Button */}
                    <button
                      onClick={() => setShowInstructionModal(true)}
-                     className="w-full flex items-center gap-3 px-4 py-3 hover:bg-ink-hover transition-colors text-left"
+                     className="w-full flex items-center gap-3 px-4 py-3 hover:bg-sunken transition-colors text-left"
                    >
-                     <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                     <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.333.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.333.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.333.477-4.5 1.253" />
                      </svg>
                       <div>
-                        <div className="text-sm text-parchment">Instructions</div>
-                        <div className="text-xs text-parchment-muted">Chat</div>
+                        <div className="text-sm text-fg">Instructions</div>
+                        <div className="text-xs text-fg-muted">Chat</div>
                       </div>
                     </button>
 
@@ -3754,16 +3758,16 @@ if (modelsResult.models.length > 0) {
                     disabled={view !== "chat" || !selectedCharacter}
                     className={`w-full flex items-center gap-3 px-4 py-3 transition-colors text-left ${
                       view === "chat" && selectedCharacter
-                        ? "hover:bg-ink-hover text-parchment"
+                        ? "hover:bg-sunken text-fg"
                         : "opacity-50 cursor-not-allowed"
                     }`}
                   >
-                    <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
                     <div>
-                      <div className="text-sm text-parchment">Character Card</div>
-                      <div className="text-xs text-parchment-muted">
+                      <div className="text-sm text-fg">Character Card</div>
+                      <div className="text-xs text-fg-muted">
                         {view === "chat" && selectedCharacter ? "View & edit info" : "Only available in chat"}
                       </div>
                     </div>
@@ -3791,8 +3795,8 @@ if (modelsResult.models.length > 0) {
       {error && isErrorVisible && (
         <div className="fixed top-[73px] left-0 right-0 z-40 px-4 py-3">
           <div className="max-w-4xl mx-auto">
-            <div className="bg-ink-hover/95 border border-line-strong rounded-lg px-4 py-3 text-parchment shadow-xl backdrop-blur-sm border-l-4 border-l-red-500 flex items-start gap-3">
-              <svg className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="bg-sunken/95 border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl backdrop-blur-sm border-l-4 border-l-red-500 flex items-start gap-3">
+              <svg className="w-5 h-5 text-pen flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
               </svg>
               <div className="flex-1 overflow-y-auto whitespace-pre-wrap" style={{ maxHeight: '120px' }}>
@@ -3802,7 +3806,7 @@ if (modelsResult.models.length > 0) {
                 {!isLoading && currentConversation && selectedPersona && selectedCharacter && (
                    <button
                      onClick={() => handleRetry()}
-                     className="flex items-center gap-1.5 px-3 py-1.5 bg-line-strong hover:bg-line-strong text-parchment rounded-lg transition-colors disabled:opacity-50 text-xs font-medium"
+                     className="flex items-center gap-1.5 px-3 py-1.5 bg-line-strong hover:bg-line-strong text-fg rounded-lg transition-colors disabled:opacity-50 text-xs font-medium"
                    >
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -3812,7 +3816,7 @@ if (modelsResult.models.length > 0) {
                 )}
                 <button
                   onClick={dismissError}
-                  className="p-1.5 hover:bg-line-strong rounded-lg transition-colors text-parchment-muted hover:text-parchment"
+                  className="p-1.5 hover:bg-line-strong rounded-lg transition-colors text-fg-muted hover:text-fg"
                   title="Close"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3829,9 +3833,9 @@ if (modelsResult.models.length > 0) {
       {showUndoToast && deletedItem && (
         <div className="fixed bottom-32 left-0 lg:left-[264px] right-0 z-[1000] px-4 py-3">
           <div className="max-w-4xl mx-auto">
-            <div className="bg-ink-hover border border-line-strong rounded-lg px-4 py-3 text-parchment shadow-xl backdrop-blur-sm flex items-center justify-between">
+            <div className="bg-sunken border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl backdrop-blur-sm flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-[#8A5A00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
                 <span className="text-sm">
@@ -3842,7 +3846,7 @@ if (modelsResult.models.length > 0) {
               </div>
               <button
                 onClick={handleUndoDelete}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors text-sm"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#B07200] hover:bg-[#8A5A00] rounded-lg transition-colors text-sm"
               >
                 Undo
               </button>
@@ -3857,52 +3861,52 @@ if (modelsResult.models.length > 0) {
           {view === "home" && (
             <div className="flex flex-col gap-8">
               <div className="lg:hidden flex flex-col">
-                <h2 className="font-story text-2xl font-semibold text-parchment mb-2">Chats</h2>
+                <h2 className="font-story text-2xl font-semibold text-fg mb-2">Chats</h2>
                 {recentChats.length === 0 ? (
-                  <p className="text-sm text-parchment-muted py-4">No chats yet.</p>
+                  <p className="text-sm text-fg-muted py-4">No chats yet.</p>
                 ) : (
                   recentChats.slice(0, 20).map((row) => renderChatRow(row, false))
                 )}
               </div>
 
               <div className="hidden lg:block pt-6">
-                <h2 className="font-story text-3xl font-semibold text-parchment">
+                <h2 className="font-story text-3xl font-semibold text-fg">
                   {recentChats[0] ? `Welcome back${recentChats[0].persona ? `, ${recentChats[0].persona.name}` : ""}` : "Welcome to Roleplay Studio"}
                 </h2>
-                <p className="mt-1 text-parchment-muted">Pick a chat on the left, or start something new.</p>
+                <p className="mt-1 text-fg-muted">Pick a chat on the left, or start something new.</p>
               </div>
 
               {recentChats[0] && (
                 <button
                   onClick={() => openChat(recentChats[0].conversation)}
-                  className="hidden lg:flex w-full items-center gap-4 p-5 rounded-2xl border border-line bg-ink-raised hover:border-line-strong transition-colors text-left"
+                  className="hidden lg:flex w-full items-center gap-4 p-5 rounded-2xl border border-line bg-raised hover:border-line-strong transition-colors text-left"
                 >
-                  <span className="w-12 h-12 rounded-full bg-ink-hover border border-line-strong text-parchment-soft font-story text-lg flex items-center justify-center flex-shrink-0">
+                  <span className="w-12 h-12 rounded-full bg-sunken border border-line-strong text-fg-soft font-story text-lg flex items-center justify-center flex-shrink-0">
                     {recentChats[0].character.name.charAt(0).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ember">Continue</span>
-                    <span className="block font-story text-lg text-parchment">{recentChats[0].character.name}</span>
-                    <span className="block text-sm text-parchment-muted truncate">{recentChats[0].preview}</span>
+                    <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-pen">Continue</span>
+                    <span className="block font-story text-lg text-fg">{recentChats[0].character.name}</span>
+                    <span className="block text-sm text-fg-muted truncate">{recentChats[0].preview}</span>
                   </span>
-                  <span className="text-parchment-muted" aria-hidden="true">›</span>
+                  <span className="text-fg-muted" aria-hidden="true">›</span>
                 </button>
               )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
                   onClick={startNewChat}
-                  className="flex flex-col gap-1 p-5 rounded-2xl border border-line bg-ink-raised hover:border-line-strong transition-colors text-left"
+                  className="flex flex-col gap-1 p-5 rounded-2xl border border-line bg-raised hover:border-line-strong transition-colors text-left"
                 >
-                  <span className="font-story text-lg text-parchment">New chat</span>
-                  <span className="text-sm text-parchment-muted">Pick a character and start a story.</span>
+                  <span className="font-story text-lg text-fg">New chat</span>
+                  <span className="text-sm text-fg-muted">Pick a character and start a story.</span>
                 </button>
                 <button
                   onClick={() => setView("generator")}
-                  className="flex flex-col gap-1 p-5 rounded-2xl border border-line bg-ink-raised hover:border-line-strong transition-colors text-left"
+                  className="flex flex-col gap-1 p-5 rounded-2xl border border-line bg-raised hover:border-line-strong transition-colors text-left"
                 >
-                  <span className="font-story text-lg text-parchment">Character Generator</span>
-                  <span className="text-sm text-parchment-muted">Describe an idea, get a full character.</span>
+                  <span className="font-story text-lg text-fg">Character Generator</span>
+                  <span className="text-sm text-fg-muted">Describe an idea, get a full character.</span>
                 </button>
               </div>
             </div>
@@ -3912,23 +3916,23 @@ if (modelsResult.models.length > 0) {
           {view === "personas" && (
             <div className="space-y-6">
               <div className="flex justify-between items-center">
-                <h2 className="text-lg font-medium text-parchment">Roleplay with AI</h2>
+                <h2 className="text-lg font-medium text-fg">Roleplay with AI</h2>
               </div>
               
               {personas.length === 0 ? (
                 <div className="text-center py-16">
-                  <div className="w-16 h-16 rounded-2xl bg-ink-hover flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
+                    <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
                   </div>
-                  <h3 className="text-xl font-medium text-parchment mb-2">No personas yet</h3>
-                  <p className="text-parchment-muted mb-6 max-w-md mx-auto">
+                  <h3 className="text-xl font-medium text-fg mb-2">No personas yet</h3>
+                  <p className="text-fg-muted mb-6 max-w-md mx-auto">
                     Create a persona to represent yourself in conversations. This is who YOU are in the roleplay.
                   </p>
                   <button
                     onClick={() => setShowPersonaModal(true)}
-                    className="px-6 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     Create Your First Persona
                   </button>
@@ -3938,7 +3942,7 @@ if (modelsResult.models.length > 0) {
                   {/* Create button - same level as personas */}
                   <button
                     onClick={() => setShowPersonaModal(true)}
-                    className="flex items-center justify-center gap-2 p-4 bg-ink-raised border-2 border-dashed border-line-strong text-parchment-muted rounded-xl hover:border-line-strong hover:text-parchment-soft transition-colors"
+                    className="flex items-center justify-center gap-2 p-4 bg-raised border-2 border-dashed border-line-strong text-fg-muted rounded-xl hover:border-line-strong hover:text-fg-soft transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -3951,38 +3955,38 @@ if (modelsResult.models.length > 0) {
                     {personas.map((persona) => (
                       <div
                         key={persona.id}
-                        className="bg-ink-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
+                        className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
                       >
                         <div className="flex justify-between items-start mb-3">
-                          <div className="w-12 h-12 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                            <span className="text-xl text-parchment font-semibold">
+                          <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                            <span className="text-xl text-fg font-semibold">
                               {persona.name.charAt(0).toUpperCase()}
                             </span>
                           </div>
                           <div className="flex gap-1">
                             <button
                               onClick={() => openEditPersona(persona)}
-                              className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
                             >
-                              <svg className="w-4 h-4 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                               </svg>
                             </button>
                             <button
                               onClick={() => deletePersona(persona.id)}
-                              className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
                             >
-                              <svg className="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                             </button>
                           </div>
                         </div>
-                        <h3 className="text-lg font-medium text-parchment mb-1 truncate">{persona.name}</h3>
-                        <p className="text-sm text-parchment-muted line-clamp-2 mb-4">{persona.description}</p>
+                        <h3 className="text-lg font-medium text-fg mb-1 truncate">{persona.name}</h3>
+                        <p className="text-sm text-fg-muted line-clamp-2 mb-4">{persona.description}</p>
                         <button
                           onClick={() => selectPersona(persona)}
-                          className="w-full py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                          className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
                         >
                           Select Persona
                         </button>
@@ -3999,7 +4003,7 @@ if (modelsResult.models.length > 0) {
           {view === "characters" && selectedPersona && (
             <div className="space-y-6">
               <div className="flex justify-between items-center">
-                <h2 className="text-lg font-medium text-parchment">AI Characters</h2>
+                <h2 className="text-lg font-medium text-fg">AI Characters</h2>
                 
                 {/* Desktop buttons - hidden on mobile */}
                 <div className="hidden md:flex gap-2">
@@ -4013,7 +4017,7 @@ if (modelsResult.models.length > 0) {
                   />
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-2 px-4 py-2 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors text-sm"
+                    className="flex items-center gap-2 px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors text-sm"
                     title="Import SillyTavern Character"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4026,7 +4030,7 @@ if (modelsResult.models.length > 0) {
                       resetCharacterForm();
                       setShowCharacterModal(true);
                     }}
-                    className="flex items-center gap-2 px-4 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors text-sm"
+                    className="flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4038,9 +4042,9 @@ if (modelsResult.models.length > 0) {
                 {/* Mobile hamburger menu button */}
                 <button
                   onClick={() => setShowMobileMenu(!showMobileMenu)}
-                  className="md:hidden p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                  className="md:hidden p-2 hover:bg-sunken rounded-lg transition-colors"
                 >
-                  <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     {showMobileMenu ? (
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     ) : (
@@ -4052,13 +4056,13 @@ if (modelsResult.models.length > 0) {
               
               {/* Mobile menu dropdown for characters */}
               {showMobileMenu && view === "characters" && (
-                <div className="md:hidden bg-ink-raised border border-line rounded-xl p-3 space-y-2">
+                <div className="md:hidden bg-raised border border-line rounded-xl p-3 space-y-2">
                   <button
                     onClick={() => {
                       setView("personas");
                       setShowMobileMenu(false);
                     }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -4072,7 +4076,7 @@ if (modelsResult.models.length > 0) {
                         setShowCharacterModal(true);
                         setShowMobileMenu(false);
                       }}
-                     className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                     className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
                    >
                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -4092,7 +4096,7 @@ if (modelsResult.models.length > 0) {
                       fileInputRef.current?.click();
                       setShowMobileMenu(false);
                     }}
-                    className="w-full flex items-center gap-3 px-4 py-3 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -4105,7 +4109,7 @@ if (modelsResult.models.length > 0) {
                       setShowCharacterModal(true);
                       setShowMobileMenu(false);
                     }}
-                    className="w-full flex items-center gap-3 px-4 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4117,12 +4121,12 @@ if (modelsResult.models.length > 0) {
 
               {/* Import messages */}
               {importError && (
-                <div className="bg-red-900/50 border border-red-800 rounded-lg px-4 py-3 text-red-200 text-sm">
+                <div className="bg-pen-tint border border-[#EBC3BE] rounded-lg px-4 py-3 text-pen text-sm">
                   {importError}
                 </div>
               )}
               {importSuccess && (
-                <div className="bg-green-900/50 border border-green-800 rounded-lg px-4 py-3 text-green-200 text-sm">
+                <div className="bg-[#E9F5EE] border border-[#BFE3CC] rounded-lg px-4 py-3 text-ok text-sm">
                   {importSuccess}
                 </div>
               )}
@@ -4130,13 +4134,13 @@ if (modelsResult.models.length > 0) {
               {/* Sort Controls */}
               {characters.length > 0 && (
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm text-parchment-muted">{characters.length} characters</span>
+                  <span className="text-sm text-fg-muted">{characters.length} characters</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-parchment-muted">Sort by:</span>
+                    <span className="text-xs text-fg-muted">Sort by:</span>
                     <select
                       value={characterSortOrder}
                       onChange={(e) => setCharacterSortOrder(e.target.value as 'added' | 'lastChat' | 'name')}
-                      className="bg-ink-hover text-parchment text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                      className="bg-sunken text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                     >
                       <option value="added">Date Added</option>
                       <option value="lastChat">Last Chat</option>
@@ -4148,18 +4152,18 @@ if (modelsResult.models.length > 0) {
 
               {characters.length === 0 ? (
                 <div className="text-center py-16">
-                  <div className="w-16 h-16 rounded-2xl bg-ink-hover flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
+                    <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
                     </svg>
                   </div>
-                  <h3 className="text-xl font-medium text-parchment mb-2">No characters yet</h3>
-                  <p className="text-parchment-muted mb-6 max-w-md mx-auto">
+                  <h3 className="text-xl font-medium text-fg mb-2">No characters yet</h3>
+                  <p className="text-fg-muted mb-6 max-w-md mx-auto">
                     Create an AI character to chat with. This is who the AI will roleplay as.
                   </p>
                   <button
                     onClick={() => { resetCharacterForm(); setShowCharacterModal(true); }}
-                    className="px-6 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     Create Your First Character
                   </button>
@@ -4183,7 +4187,7 @@ if (modelsResult.models.length > 0) {
                     return sortedCharacters.map((character) => (
                     <div
                       key={character.id}
-                      className="bg-ink-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
+                      className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
                     >
                       <div className="flex justify-between items-start mb-3">
                         {character.avatar ? (
@@ -4193,8 +4197,8 @@ if (modelsResult.models.length > 0) {
                             className="w-12 h-12 rounded-xl object-cover"
                           />
                         ) : (
-                          <div className="w-12 h-12 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                            <span className="text-xl text-parchment font-semibold">
+                          <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                            <span className="text-xl text-fg font-semibold">
                               {character.name.charAt(0).toUpperCase()}
                             </span>
                           </div>
@@ -4202,31 +4206,31 @@ if (modelsResult.models.length > 0) {
                         <div className="flex gap-1">
                           <button
                             onClick={() => openEditCharacter(character)}
-                            className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                            className="p-2 hover:bg-sunken rounded-lg transition-colors"
                           >
-                            <svg className="w-4 h-4 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                             </svg>
                           </button>
                           <button
                             onClick={() => deleteCharacter(character.id)}
-                            className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                            className="p-2 hover:bg-sunken rounded-lg transition-colors"
                           >
-                            <svg className="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                             </svg>
                           </button>
                         </div>
                       </div>
-                      <h3 className="text-lg font-medium text-parchment mb-1 truncate">{character.name}</h3>
-                      <p className="text-sm text-parchment-muted line-clamp-2 mb-2">{character.description}</p>
-                      <p className="text-xs text-parchment-muted italic line-clamp-2 mb-2">&ldquo;{character.firstMessage}&rdquo;</p>
+                      <h3 className="text-lg font-medium text-fg mb-1 truncate">{character.name}</h3>
+                      <p className="text-sm text-fg-muted line-clamp-2 mb-2">{character.description}</p>
+                      <p className="text-xs text-fg-muted italic line-clamp-2 mb-2">&ldquo;{character.firstMessage}&rdquo;</p>
                       {character.alternateGreetings && character.alternateGreetings.length > 0 && (
-                        <p className="text-xs text-ember-soft mb-4">+ {character.alternateGreetings.length} alternate greeting(s)</p>
+                        <p className="text-xs text-pen-soft mb-4">+ {character.alternateGreetings.length} alternate greeting(s)</p>
                       )}
                       <button
                         onClick={() => selectCharacter(character)}
-                        className="w-full py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                        className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
                       >
                         Select Character
                       </button>
@@ -4244,7 +4248,7 @@ if (modelsResult.models.length > 0) {
               {!currentGeneratorSession ? (
                 <>
                   <div className="flex justify-between items-center">
-                    <h2 className="text-lg font-medium text-parchment">Character Generator</h2>
+                    <h2 className="text-lg font-medium text-fg">Character Generator</h2>
                     
                     {/* Desktop buttons - hidden on mobile */}
                     <div className="hidden md:flex gap-2">
@@ -4260,7 +4264,7 @@ if (modelsResult.models.length > 0) {
                           setGeneratorSessions(prev => [...prev, newSession]);
                           setCurrentGeneratorSession(newSession);
                         }}
-                        className="flex items-center gap-2 px-4 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors text-sm"
+                        className="flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm"
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4272,9 +4276,9 @@ if (modelsResult.models.length > 0) {
                     {/* Mobile hamburger menu button */}
                     <button
                       onClick={() => setShowMobileMenu(!showMobileMenu)}
-                      className="md:hidden p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                      className="md:hidden p-2 hover:bg-sunken rounded-lg transition-colors"
                     >
-                      <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         {showMobileMenu ? (
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                         ) : (
@@ -4286,7 +4290,7 @@ if (modelsResult.models.length > 0) {
                   
                   {/* Mobile menu dropdown for generator */}
                   {showMobileMenu && view === "generator" && (
-                    <div className="md:hidden bg-ink-raised border border-line rounded-xl p-3 space-y-2">
+                    <div className="md:hidden bg-raised border border-line rounded-xl p-3 space-y-2">
                       <button
                         onClick={() => {
                           const newSession: GeneratorConversation = {
@@ -4300,7 +4304,7 @@ if (modelsResult.models.length > 0) {
                           setCurrentGeneratorSession(newSession);
                           setShowMobileMenu(false);
                         }}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                       >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4312,13 +4316,13 @@ if (modelsResult.models.length > 0) {
 
                   {generatorSessions.length === 0 ? (
                     <div className="text-center py-16">
-                      <div className="w-16 h-16 rounded-2xl bg-ink-hover flex items-center justify-center mx-auto mb-4">
-                        <svg className="w-8 h-8 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
+                        <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                         </svg>
                       </div>
-                      <h3 className="text-xl font-medium text-parchment mb-2">No generator sessions yet</h3>
-                      <p className="text-parchment-muted mb-6 max-w-md mx-auto">
+                      <h3 className="text-xl font-medium text-fg mb-2">No generator sessions yet</h3>
+                      <p className="text-fg-muted mb-6 max-w-md mx-auto">
                         Create a new session to start generating characters.
                       </p>
                       <button
@@ -4333,7 +4337,7 @@ if (modelsResult.models.length > 0) {
                           setGeneratorSessions(prev => [...prev, newSession]);
                           setCurrentGeneratorSession(newSession);
                         }}
-                        className="px-6 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                        className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                       >
                         Create Your First Session
                       </button>
@@ -4346,11 +4350,11 @@ if (modelsResult.models.length > 0) {
                           return (
                           <div
                             key={session.id}
-                            className="bg-ink-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
+                            className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
                           >
                             <div className="flex justify-between items-start mb-3">
-                              <div className="w-12 h-12 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                                <span className="text-xl text-parchment font-semibold">🎭</span>
+                              <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                                <span className="text-xl text-fg font-semibold">🎭</span>
                               </div>
                               <div className="flex gap-1">
                                 <button
@@ -4360,9 +4364,9 @@ if (modelsResult.models.length > 0) {
                                       setGeneratorSessions(prev => prev.map(s => s.id === session.id ? { ...s, name: newName } : s));
                                     }
                                   }}
-                                  className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                                  className="p-2 hover:bg-sunken rounded-lg transition-colors"
                                 >
-                                  <svg className="w-4 h-4 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                   </svg>
                                 </button>
@@ -4375,23 +4379,23 @@ if (modelsResult.models.length > 0) {
                                       setCurrentGeneratorSession(null);
                                     }
                                   }}
-                                  className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                                  className="p-2 hover:bg-sunken rounded-lg transition-colors"
                                   title="Delete session"
                                 >
-                                  <svg className="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                   </svg>
                                 </button>
                               </div>
                             </div>
-                            <h3 className="text-lg font-medium text-parchment mb-1 truncate">{session.name || `Session ${generatorSessions.indexOf(session) + 1}`}</h3>
-                            <p className="text-sm text-parchment-muted mb-2">{session.messages.length} messages</p>
-                            <p className="text-xs text-parchment-muted mb-4">
+                            <h3 className="text-lg font-medium text-fg mb-1 truncate">{session.name || `Session ${generatorSessions.indexOf(session) + 1}`}</h3>
+                            <p className="text-sm text-fg-muted mb-2">{session.messages.length} messages</p>
+                            <p className="text-xs text-fg-muted mb-4">
                               Created: {new Date(session.createdAt).toLocaleDateString()}
                             </p>
                             <button
                               onClick={() => setCurrentGeneratorSession(session)}
-                              className="w-full py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                              className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
                             >
                               Open Session
                             </button>
@@ -4405,10 +4409,10 @@ if (modelsResult.models.length > 0) {
               ) : (
                 <div className="space-y-6">
                   <div className="flex justify-between items-center">
-                    <h2 className="text-lg font-medium text-parchment">{currentGeneratorSession.name || `Session ${generatorSessions.indexOf(currentGeneratorSession) + 1}`}</h2>
+                    <h2 className="text-lg font-medium text-fg">{currentGeneratorSession.name || `Session ${generatorSessions.indexOf(currentGeneratorSession) + 1}`}</h2>
                     <button
                       onClick={() => setCurrentGeneratorSession(null)}
-                      className="flex items-center gap-2 px-4 py-2 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors text-sm"
+                      className="flex items-center gap-2 px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors text-sm"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -4416,14 +4420,14 @@ if (modelsResult.models.length > 0) {
                       Back to Sessions
                     </button>
                   </div>
-                   <div className="bg-ink-raised border border-line rounded-2xl p-4 space-y-4 pb-32">
+                   <div className="bg-raised border border-line rounded-2xl p-4 space-y-4 pb-32">
                      {currentGeneratorSession.messages.length === 0 && !generatorStreamingContent ? (
                       <div className="text-center py-8">
-                        <div className="w-12 h-12 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center mx-auto mb-3">
-                          <span className="text-xl text-parchment font-semibold">🎭</span>
+                        <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center mx-auto mb-3">
+                          <span className="text-xl text-fg font-semibold">🎭</span>
                         </div>
-                        <h3 className="text-lg font-medium text-parchment mb-1">Start chatting</h3>
-                        <p className="text-sm text-parchment-muted">Describe the character you want to create</p>
+                        <h3 className="text-lg font-medium text-fg mb-1">Start chatting</h3>
+                        <p className="text-sm text-fg-muted">Describe the character you want to create</p>
                       </div>
                       ) : (
                         <div className="space-y-4">
@@ -4440,16 +4444,16 @@ if (modelsResult.models.length > 0) {
                                 className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}
                               >
                                 {message.role === "assistant" && (
-                                  <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                                    <span className="text-sm text-parchment font-semibold">🎭</span>
+                                  <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                                    <span className="text-sm text-fg font-semibold">🎭</span>
                                   </div>
                                 )}
                                 <div className={`flex flex-col min-w-0 ${generatorReply?.hasCard ? "flex-1" : ""}`}>
                                   <div
                                     className={`w-full rounded-2xl px-4 py-3 ${
                                       message.role === "user"
-                                        ? "bg-line-strong text-parchment"
-                                        : "bg-ink-hover text-parchment border border-line-strong/50"
+                                        ? "bg-line-strong text-fg"
+                                        : "bg-sunken text-fg border border-line-strong/50"
                                     }`}
                                   >
                                     {isEditing ? (
@@ -4457,27 +4461,27 @@ if (modelsResult.models.length > 0) {
                                         <textarea
                                           value={editingGeneratorMessageContent}
                                           onChange={(e) => setEditingGeneratorMessageContent(e.target.value)}
-                                          className="w-full bg-ink-raised text-parchment rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong"
+                                          className="w-full bg-raised text-fg rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong"
                                           rows={3}
                                           autoFocus
                                         />
                                         <div className="flex gap-2 justify-end">
                                           <button
                                             onClick={handleGeneratorCancelEdit}
-                                            className="px-3 py-1 text-sm bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                                            className="px-3 py-1 text-sm bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
                                           >
                                             Cancel
                                           </button>
                                           <button
                                             onClick={() => handleGeneratorSaveEdit(idx, false)}
-                                            className="px-3 py-1 text-sm bg-line-strong text-parchment rounded-lg hover:bg-parchment-muted transition-colors"
+                                            className="px-3 py-1 text-sm bg-line-strong text-fg rounded-lg hover:bg-fg-muted transition-colors"
                                           >
                                             Save
                                           </button>
                                           {message.role === "user" && (
                                             <button
                                               onClick={() => handleGeneratorRetryFromIndex(idx)}
-                                              className="px-3 py-1 text-sm bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                                              className="px-3 py-1 text-sm bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                                             >
                                               Save & Retry
                                             </button>
@@ -4503,7 +4507,7 @@ if (modelsResult.models.length > 0) {
                                           <div className="mt-3">
                                             <button
                                               onClick={() => handleSaveCharacterFromGenerator(message.content)}
-                                              className="text-xs bg-ember hover:bg-ember-soft text-ink px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
+                                              className="text-xs bg-pen hover:bg-pen-soft text-page px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
                                             >
                                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4516,7 +4520,7 @@ if (modelsResult.models.length > 0) {
                                           <div className="mt-2 flex justify-end">
                                             <button
                                               onClick={handleGeneratorRetry}
-                                              className="text-xs text-parchment-muted hover:text-parchment-soft transition-colors flex items-center gap-1"
+                                              className="text-xs text-fg-muted hover:text-fg-soft transition-colors flex items-center gap-1"
                                               title="Regenerate response"
                                             >
                                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4534,7 +4538,7 @@ if (modelsResult.models.length > 0) {
                                        <div className="flex gap-1">
                                         <button
                                           onClick={() => handleGeneratorStartEdit(idx)}
-                                          className="p-1 text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover rounded transition-colors"
+                                          className="p-1 text-fg-muted hover:text-fg-soft hover:bg-sunken rounded transition-colors"
                                           title="Edit message"
                                         >
                                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4544,7 +4548,7 @@ if (modelsResult.models.length > 0) {
                                         {isLastUserMessage && idx < currentGeneratorSession.messages.length - 1 && (
                                           <button
                                             onClick={() => handleGeneratorRetryFromIndex(idx)}
-                                            className="p-1 text-parchment-muted hover:text-ember-soft hover:bg-ink-hover rounded transition-colors"
+                                            className="p-1 text-fg-muted hover:text-pen-soft hover:bg-sunken rounded transition-colors"
                                             title="Retry from this message"
                                           >
                                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4554,7 +4558,7 @@ if (modelsResult.models.length > 0) {
                                         )}
                                         <button
                                           onClick={() => handleGeneratorDeleteMessage(idx)}
-                                          className="p-1 text-parchment-muted hover:text-red-400 hover:bg-ink-hover rounded transition-colors"
+                                          className="p-1 text-fg-muted hover:text-pen hover:bg-sunken rounded transition-colors"
                                           title="Delete message"
                                         >
                                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4570,16 +4574,16 @@ if (modelsResult.models.length > 0) {
                             })}
                          {generatorStreamingContent && (
                            <div className="flex gap-3 justify-start">
-                             <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                               <span className="text-sm text-parchment font-semibold">🎭</span>
+                             <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                               <span className="text-sm text-fg font-semibold">🎭</span>
                              </div>
-                             <div className="w-full rounded-2xl px-4 py-3 bg-ink-hover text-parchment border border-line-strong/50">
+                             <div className="w-full rounded-2xl px-4 py-3 bg-sunken text-fg border border-line-strong/50">
                                {generatorStreamingContent.includes("```") ? (
                                  <>
                                    {generatorStreamingContent.slice(0, generatorStreamingContent.indexOf("```")).trim() && (
                                      <FormattedText content={generatorStreamingContent.slice(0, generatorStreamingContent.indexOf("```")).trim()} />
                                    )}
-                                   <p className="mt-2 text-sm text-parchment-muted animate-pulse">Writing the character card…</p>
+                                   <p className="mt-2 text-sm text-fg-muted animate-pulse">Writing the character card…</p>
                                  </>
                                ) : (
                                  <FormattedText content={generatorStreamingContent} />
@@ -4728,7 +4732,7 @@ if (modelsResult.models.length > 0) {
           {view === "conversations" && selectedPersona && selectedCharacter && (
             <div className="space-y-6">
               <div className="flex justify-between items-center">
-                <h2 className="text-lg font-medium text-parchment">Conversations</h2>
+                <h2 className="text-lg font-medium text-fg">Conversations</h2>
                 
                 {/* Desktop button - hidden on mobile */}
                 <div className="hidden md:flex gap-2">
@@ -4742,7 +4746,7 @@ if (modelsResult.models.length > 0) {
                         createConversation();
                       }
                     }}
-                    className="flex items-center gap-2 px-4 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors text-sm"
+                    className="flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4754,9 +4758,9 @@ if (modelsResult.models.length > 0) {
                 {/* Mobile hamburger menu button */}
                 <button
                   onClick={() => setShowMobileMenu(!showMobileMenu)}
-                  className="md:hidden p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                  className="md:hidden p-2 hover:bg-sunken rounded-lg transition-colors"
                 >
-                  <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     {showMobileMenu ? (
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     ) : (
@@ -4768,13 +4772,13 @@ if (modelsResult.models.length > 0) {
               
               {/* Mobile menu dropdown for conversations */}
               {showMobileMenu && view === "conversations" && (
-                <div className="md:hidden bg-ink-raised border border-line rounded-xl p-3 space-y-2">
+                <div className="md:hidden bg-raised border border-line rounded-xl p-3 space-y-2">
                   <button
                     onClick={() => {
                       setView("personas");
                       setShowMobileMenu(false);
                     }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -4786,7 +4790,7 @@ if (modelsResult.models.length > 0) {
                       setView("characters");
                       setShowMobileMenu(false);
                     }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -4804,7 +4808,7 @@ if (modelsResult.models.length > 0) {
                       }
                       setShowMobileMenu(false);
                     }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -4816,13 +4820,13 @@ if (modelsResult.models.length > 0) {
 
               {filteredConversations.length === 0 ? (
                 <div className="text-center py-16">
-                  <div className="w-16 h-16 rounded-2xl bg-ink-hover flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
+                    <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                     </svg>
                   </div>
-                  <h3 className="text-xl font-medium text-parchment mb-2">No conversations yet</h3>
-                  <p className="text-parchment-muted mb-6 max-w-md mx-auto">
+                  <h3 className="text-xl font-medium text-fg mb-2">No conversations yet</h3>
+                  <p className="text-fg-muted mb-6 max-w-md mx-auto">
                     Start a new conversation between {selectedPersona.name} and {selectedCharacter.name}.
                   </p>
                   <button
@@ -4835,7 +4839,7 @@ if (modelsResult.models.length > 0) {
                         createConversation();
                       }
                     }}
-                    className="px-6 py-3 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                    className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
                   >
                     Start Chatting
                   </button>
@@ -4851,11 +4855,11 @@ if (modelsResult.models.length > 0) {
                       return (
                       <div
                         key={conversation.id}
-                        className="bg-ink-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
+                        className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
                       >
                         <div className="flex justify-between items-start mb-3">
-                          <div className="w-12 h-12 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                            <span className="text-xl text-parchment font-semibold">💬</span>
+                          <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                            <span className="text-xl text-fg font-semibold">💬</span>
                           </div>
                           <div className="flex gap-1">
                             <button
@@ -4865,30 +4869,30 @@ if (modelsResult.models.length > 0) {
                                   // Name update could be persisted here if desired
                                 }
                               }}
-                              className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
                             >
-                              <svg className="w-4 h-4 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                               </svg>
                             </button>
                             <button
                               onClick={() => deleteConversation(conversation.id)}
-                              className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
                             >
-                              <svg className="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                             </button>
                           </div>
                         </div>
-                        <h3 className="text-lg font-medium text-parchment mb-1 truncate">{displayName}</h3>
-                        <p className="text-sm text-parchment-muted mb-2">{conversation.messages.length} messages</p>
-                        <p className="text-xs text-parchment-muted mb-4">
+                        <h3 className="text-lg font-medium text-fg mb-1 truncate">{displayName}</h3>
+                        <p className="text-sm text-fg-muted mb-2">{conversation.messages.length} messages</p>
+                        <p className="text-xs text-fg-muted mb-4">
                           Created: {new Date(conversation.createdAt).toLocaleDateString()}
                         </p>
                         <button
                           onClick={() => continueConversation(conversation)}
-                          className="w-full py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                          className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
                         >
                           Open Conversation
                         </button>
@@ -4906,30 +4910,30 @@ if (modelsResult.models.length > 0) {
             <div className="pb-48 xl:pr-[320px]">
               <div className="mx-auto max-w-[680px] px-1 sm:px-4">
               {selectedCharacter?.scenario?.trim() && (
-                <div className="mb-8 rounded-2xl border border-line bg-ink-raised px-5 py-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ember">Scene</div>
-                  <p className="mt-1.5 font-story text-[15px] italic leading-relaxed text-parchment-soft whitespace-pre-wrap line-clamp-4">
+                <div className="mb-8 border-y border-dashed border-line-strong py-4">
+                  <div className="label-mono">Setting</div>
+                  <p className="mt-1.5 font-story text-[15px] italic leading-relaxed text-fg-soft whitespace-pre-wrap line-clamp-4">
                     {selectedPersona ? replaceMacros(selectedCharacter.scenario, selectedPersona.name, selectedCharacter.name) : selectedCharacter.scenario}
                   </p>
                 </div>
               )}
               {currentConversation.messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center min-h-[360px] text-center">
-                  <h2 className="font-story text-3xl font-semibold text-parchment mb-2">
+                  <h2 className="font-story text-3xl font-semibold text-fg mb-2">
                     {selectedCharacter?.name}
                   </h2>
-                  <p className="text-parchment-muted max-w-md">
+                  <p className="text-fg-muted max-w-md">
                     {selectedCharacter?.description}
                   </p>
-                  <p className="mt-6 text-sm text-parchment-muted">Write the first line below.</p>
+                  <p className="mt-6 text-sm text-fg-muted">Write the first line below.</p>
                 </div>
               ) : (
-                <div className="space-y-8">
+                <div className="flex flex-col gap-7">
                   {currentConversation.messages.filter(m => !m.isContinue).length > visibleMessageCount && (
                     <div className="flex justify-center">
                       <button
                         onClick={() => setVisibleMessageCount(prev => prev + 20)}
-                        className="px-4 py-2 rounded-full border border-line-strong text-parchment-muted hover:text-parchment hover:bg-ink-hover transition-colors text-sm"
+                        className="px-4 py-2 rounded-full border border-line-strong text-fg-muted hover:text-fg hover:bg-sunken transition-colors text-sm"
                       >
                         Show earlier ({currentConversation.messages.filter(m => !m.isContinue).length - visibleMessageCount} hidden)
                       </button>
@@ -4952,7 +4956,6 @@ if (modelsResult.models.length > 0) {
                     const narration = /^\[Narration:\s*([\s\S]*)\]$/i.exec(displayContent.trim());
 
                     const isUser = message.role === "user";
-                    const multiSpeaker = !isUser && !narration && hasSpeakerTags(displayContent);
                     const isEditing = editingMessageIndex === originalIndex;
                     const isLastMessage = originalIndex === currentConversation.messages.length - 1;
                     const isLastAssistantMessage = message.role === "assistant" && isLastMessage;
@@ -4974,39 +4977,32 @@ if (modelsResult.models.length > 0) {
                       updatedMessages[originalIndex] = updatedMessage;
                       updateConversationMessages(updatedMessages);
                     };
-                    const linkClass = "py-1.5 text-parchment-muted hover:text-parchment transition-colors disabled:opacity-40";
+                    const userNarration = isUser ? narration : null;
+                    const iconBtn = "w-10 h-10 flex items-center justify-center rounded-xl text-fg-muted hover:text-fg hover:bg-sunken transition-colors disabled:opacity-40";
 
                     return (
                       <section
                         key={originalIndex}
-                        className={`group flex flex-col gap-1.5 ${isUser && !narration ? "pl-4 sm:pl-5 border-l-2 border-line-strong" : ""}`}
+                        className={`group relative flex flex-col gap-2 ${isUser && !userNarration ? "-mx-4 sm:-mx-6 px-4 sm:px-6 py-3.5 bg-you-tint border-y border-you-line sm:border sm:rounded-2xl" : ""}`}
                       >
-                        {multiSpeaker && !isEditing ? null : narration && !isEditing ? (
-                          <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-parchment-muted">Narration</div>
-                        ) : (
-                          <div className={`text-xs font-semibold uppercase tracking-[0.1em] ${isUser ? "text-speaker-user" : "text-speaker-char"}`}>
-                            {isUser ? `${selectedPersona?.name ?? "You"} · you` : selectedCharacter?.name}
-                          </div>
-                        )}
-
                         {isEditing ? (
                           <div className="space-y-2">
                             <textarea
                               value={editingMessageContent}
                               onChange={(e) => setEditingMessageContent(e.target.value)}
-                              className="w-full bg-ink-raised text-parchment font-story text-[17px] leading-relaxed rounded-xl px-4 py-3 resize-y focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong"
+                              className="w-full bg-raised text-fg font-story text-[17px] leading-relaxed rounded-xl px-4 py-3 resize-y focus:outline-none focus:ring-2 focus:ring-you border border-line-strong"
                               rows={4}
                               autoFocus
                             />
                             <div className="flex gap-2 justify-end">
-                              <button onClick={handleCancelEdit} className="px-3 py-1.5 text-sm rounded-full border border-line-strong text-parchment hover:bg-ink-hover transition-colors">
+                              <button onClick={handleCancelEdit} className="btn-quiet">
                                 Cancel
                               </button>
-                              <button onClick={() => handleSaveEdit(originalIndex, false)} className="px-3 py-1.5 text-sm rounded-full bg-ink-hover text-parchment hover:bg-line-strong transition-colors">
+                              <button onClick={() => handleSaveEdit(originalIndex, false)} className="btn-quiet">
                                 Save
                               </button>
                               {isUser && (
-                                <button onClick={() => handleSaveEdit(originalIndex, true)} disabled={isLoading} className="px-3 py-1.5 text-sm rounded-full bg-ember text-ink font-semibold hover:bg-ember-soft transition-colors">
+                                <button onClick={() => handleSaveEdit(originalIndex, true)} disabled={isLoading} className="btn-pen h-10 px-4 text-sm">
                                   Save & retry
                                 </button>
                               )}
@@ -5023,15 +5019,19 @@ if (modelsResult.models.length > 0) {
                                 modelName={message.modelName}
                               />
                             )}
-                            <div className={`font-story leading-[1.75] ${narration ? "text-[16px] italic text-parchment-soft" : "text-[17px] sm:text-[18px]"}`}>
-                              {narration ? (
-                                <span className="whitespace-pre-wrap">{narration[1]}</span>
-                              ) : multiSpeaker ? (
-                                <SpeakerParts content={displayContent} mainCharacter={selectedCharacter?.name} />
-                              ) : (
-                                <FormattedText content={displayContent} variant="story" />
-                              )}
-                            </div>
+                            {userNarration ? (
+                              <div className="flex flex-col gap-1 border-l-2 border-line-strong pl-3">
+                                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-fg-muted">Your direction</div>
+                                <p className="m-0 font-mono text-[14px] leading-relaxed text-fg-soft whitespace-pre-wrap">{userNarration[1]}</p>
+                              </div>
+                            ) : (
+                              <ScriptText
+                                content={displayContent}
+                                speaker={isUser ? selectedPersona?.name : selectedCharacter?.name}
+                                mainCharacter={selectedCharacter?.name}
+                                isUser={isUser}
+                              />
+                            )}
 
                             {(() => {
                               const tags = extractAllTags(message.content);
@@ -5040,67 +5040,66 @@ if (modelsResult.models.length > 0) {
                                 <div className="mt-2 pt-3 border-t border-line space-y-2">
                                   {tags.map((tag, tagIdx) => (
                                     <div key={tagIdx} className="text-xs">
-                                      <div className="inline-block px-2 py-0.5 rounded-md mb-1 border border-line-strong text-parchment-muted">
+                                      <div className="inline-block px-2 py-0.5 rounded-md mb-1 border border-line-strong font-mono text-fg-muted">
                                         &lt;{tag.tagName}&gt;
                                       </div>
-                                      <div className="text-parchment-soft ml-2 whitespace-pre-wrap">{tag.content}</div>
+                                      <div className="text-fg-soft ml-2 whitespace-pre-wrap">{tag.content}</div>
                                     </div>
                                   ))}
                                 </div>
                               );
                             })()}
 
-                            <div
-                              className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${
-                                isLastMessage ? "" : "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-                              } transition-opacity`}
-                            >
+                            {!(showAlternatives || isLastAssistantMessage) ? (
+                              <button
+                                onClick={() => setShowMessageMenu(originalIndex)}
+                                className={`absolute top-0 right-0 ${isUser && !userNarration ? "top-2 right-2 sm:right-3" : "-mt-2"} w-9 h-9 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-sunken [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition`}
+                                aria-label="More for this line"
+                                title="More"
+                              >
+                                <svg className="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+                              </button>
+                            ) : (
+                            <div className="flex flex-wrap items-center -ml-2.5">
                               {showAlternatives && (
-                                <span className="flex items-center gap-1">
+                                <>
                                   <button
                                     onClick={() => pickAlternative(Math.max(0, altIndex - 1))}
                                     disabled={altIndex === 0 || isLoading}
-                                    className={`${linkClass} px-1.5`}
-                                    aria-label="Previous reply"
+                                    className={iconBtn}
+                                    aria-label="Previous take"
                                   >
-                                    ‹
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6" /></svg>
                                   </button>
-                                  <span className="text-parchment-muted tabular-nums">{altIndex + 1} of {alternatives.length}</span>
+                                  <span className="font-mono text-[11px] text-fg-muted tabular-nums">TAKE {altIndex + 1}/{alternatives.length}</span>
                                   <button
                                     onClick={() => pickAlternative(Math.min(alternatives.length - 1, altIndex + 1))}
                                     disabled={altIndex >= alternatives.length - 1 || isLoading}
-                                    className={`${linkClass} px-1.5`}
-                                    aria-label="Next reply"
+                                    className={iconBtn}
+                                    aria-label="Next take"
                                   >
-                                    ›
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
                                   </button>
                                   <button
                                     onClick={() => lockSelectedAlternative()}
                                     disabled={isLoading}
-                                    className="ml-1 py-1.5 text-ember hover:text-ember-soft transition-colors disabled:opacity-40"
-                                    title="Keep this reply and drop the others"
+                                    className="h-10 px-2.5 text-sm font-semibold text-pen hover:text-pen-soft transition-colors disabled:opacity-40"
+                                    title="Keep this take and drop the others"
                                   >
                                     Keep
                                   </button>
-                                </span>
+                                </>
                               )}
                               {isLastAssistantMessage && (
-                                <button onClick={() => handleRetry()} disabled={isLoading} className={linkClass}>
-                                  Rewrite
+                                <button onClick={() => handleRetry()} disabled={isLoading} className={iconBtn} aria-label="New take" title="New take">
+                                  <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.9} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
                                 </button>
                               )}
-                              {isLastAssistantMessage && (
-                                <button onClick={handleContinue} disabled={isLoading} className={linkClass}>
-                                  Continue
-                                </button>
-                              )}
-                              <button onClick={() => handleStartEditMessage(originalIndex)} className={linkClass}>
-                                Edit
-                              </button>
-                              <button onClick={() => handleDeleteMessage(originalIndex)} className="py-1.5 text-parchment-muted hover:text-red-400 transition-colors">
-                                Delete
+                              <button onClick={() => setShowMessageMenu(originalIndex)} className={iconBtn} aria-label="More for this line" title="More">
+                                <svg className="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
                               </button>
                             </div>
+                            )}
                           </>
                         )}
                       </section>
@@ -5108,35 +5107,25 @@ if (modelsResult.models.length > 0) {
                   })}
                   {isLoading && (() => {
                     const streamText = selectedPersona && selectedCharacter ? replaceMacros(streamingContent, selectedPersona.name, selectedCharacter.name) : streamingContent;
-                    const streamMulti = hasSpeakerTags(streamText);
                     return (
-                    <section className="flex flex-col gap-1.5">
-                      {!streamMulti && (
-                        <div className="text-xs font-semibold uppercase tracking-[0.1em] text-speaker-char">
-                          {selectedCharacter?.name}
+                    <section className="flex flex-col gap-2" aria-live="polite">
+                      {streamingThinking && (
+                        <div className="text-sm italic text-fg-muted whitespace-pre-wrap line-clamp-3 font-story">
+                          {selectedPersona && selectedCharacter ? replaceMacros(streamingThinking, selectedPersona.name, selectedCharacter.name) : streamingThinking}
                         </div>
                       )}
                       {streamingContent ? (
-                        <div className="font-story text-[17px] sm:text-[18px] leading-[1.75]">
-                          {streamingThinking && (
-                            <div className="mb-2 text-sm italic text-parchment-muted whitespace-pre-wrap line-clamp-3">
-                              {selectedPersona && selectedCharacter ? replaceMacros(streamingThinking, selectedPersona.name, selectedCharacter.name) : streamingThinking}
-                            </div>
-                          )}
-                          {streamMulti ? (
-                            <SpeakerParts content={streamText} mainCharacter={selectedCharacter?.name} />
-                          ) : (
-                            <FormattedText content={streamText} variant="story" />
-                          )}
-                          <span className="inline-block w-1.5 h-4 ml-1 align-middle bg-ember animate-pulse" />
-                        </div>
+                        <ScriptText content={streamText} speaker={selectedCharacter?.name} mainCharacter={selectedCharacter?.name} streaming />
                       ) : (
-                        <div className="flex items-center gap-2 text-sm italic text-parchment-muted font-story">
-                          {streamStatus || (streamingThinking ? "thinking" : "writing")}
-                          <span className="flex gap-1">
-                            <span className="w-1.5 h-1.5 bg-parchment-muted rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
-                            <span className="w-1.5 h-1.5 bg-parchment-muted rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
-                            <span className="w-1.5 h-1.5 bg-parchment-muted rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: speakerColor(selectedCharacter?.name ?? "", selectedCharacter?.name) }}>
+                            {selectedCharacter?.name}
+                          </span>
+                          <span className="text-sm italic text-fg-muted font-story">{streamStatus || (streamingThinking ? "is thinking" : "is writing")}</span>
+                          <span className="flex gap-1" aria-hidden="true">
+                            <span className="w-1.5 h-1.5 bg-fg-muted rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                            <span className="w-1.5 h-1.5 bg-fg-muted rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                            <span className="w-1.5 h-1.5 bg-fg-muted rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
                           </span>
                         </div>
                       )}
@@ -5158,23 +5147,23 @@ if (modelsResult.models.length > 0) {
           {/* Backdrop */}
           {showUtilityPanel && (
             <div
-              className="fixed inset-0 bg-black/60 z-[999]"
+              className="fixed inset-0 bg-[#18181B]/45 z-[999]"
               onClick={() => setShowUtilityPanel(false)}
             />
           )}
           <div
-            className={`fixed inset-0 w-full bg-ink-raised z-[1000] transform transition-transform duration-200 ease-in-out ${
+            className={`fixed inset-0 w-full bg-raised z-[1000] transform transition-transform duration-200 ease-in-out ${
               showUtilityPanel ? 'translate-x-0' : 'translate-x-full'
             }`}
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-              <h3 className="text-sm font-semibold text-parchment">Utilities</h3>
+              <h3 className="text-sm font-semibold text-fg">Utilities</h3>
               <button
                 onClick={() => setShowUtilityPanel(false)}
-                className="p-1.5 hover:bg-ink-hover rounded-lg transition-colors"
+                className="p-1.5 hover:bg-sunken rounded-lg transition-colors"
               >
-                <svg className="w-4 h-4 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -5186,8 +5175,8 @@ if (modelsResult.models.length > 0) {
                 onClick={() => setUtilityPanelTab('tags')}
                 className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                   utilityPanelTab === 'tags'
-                    ? 'bg-ink-hover text-parchment'
-                    : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                    ? 'bg-sunken text-fg'
+                    : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                 }`}
               >
                 <span className="flex items-center justify-center gap-1.5">
@@ -5201,8 +5190,8 @@ if (modelsResult.models.length > 0) {
                 onClick={() => setUtilityPanelTab('summarization')}
                 className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                   utilityPanelTab === 'summarization'
-                    ? 'bg-ink-hover text-parchment'
-                    : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                    ? 'bg-sunken text-fg'
+                    : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                 }`}
               >
                 <span className="flex items-center justify-center gap-1.5">
@@ -5216,8 +5205,8 @@ if (modelsResult.models.length > 0) {
                 onClick={() => setUtilityPanelTab('debug')}
                 className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                   utilityPanelTab === 'debug'
-                    ? 'bg-ink-hover text-parchment'
-                    : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                    ? 'bg-sunken text-fg'
+                    : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                 }`}
               >
                 <span className="flex items-center justify-center gap-1.5">
@@ -5231,8 +5220,8 @@ if (modelsResult.models.length > 0) {
                 onClick={() => setUtilityPanelTab('logs')}
                 className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                   utilityPanelTab === 'logs'
-                    ? 'bg-ink-hover text-parchment'
-                    : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                    ? 'bg-sunken text-fg'
+                    : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                 }`}
               >
                 <span className="flex items-center justify-center gap-1.5">
@@ -5263,27 +5252,27 @@ if (modelsResult.models.length > 0) {
                     if (allTags.length === 0) {
                       return (
                         <div className="flex flex-col items-center justify-center py-16 text-center">
-                          <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                            <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                            <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                             </svg>
                           </div>
-                          <p className="text-sm text-parchment-muted">No tags found</p>
-                          <p className="text-xs text-parchment-muted mt-1">Custom tags from AI responses appear here</p>
+                          <p className="text-sm text-fg-muted">No tags found</p>
+                          <p className="text-xs text-fg-muted mt-1">Custom tags from AI responses appear here</p>
                         </div>
                       );
                     }
 
                     return allTags.map((tag, idx) => (
-                      <div key={idx} className="bg-ink-hover/50 rounded-lg border border-line-strong/50 overflow-hidden">
+                      <div key={idx} className="bg-sunken/50 rounded-lg border border-line-strong/50 overflow-hidden">
                         <div className="px-3 py-2.5">
                           <div className="flex items-center gap-2 mb-2">
-                            <span className="px-2 py-0.5 bg-ember/10 text-ember-soft text-xs rounded-md border border-line-strong/50 font-mono">
+                            <span className="px-2 py-0.5 bg-pen/10 text-pen-soft text-xs rounded-md border border-line-strong/50 font-mono">
                               &lt;{tag.tagName}&gt;
                             </span>
-                            <span className="text-xs text-parchment-muted">msg {tag.messageIndex + 1}</span>
+                            <span className="text-xs text-fg-muted">msg {tag.messageIndex + 1}</span>
                           </div>
-                          <div className="whitespace-pre-wrap text-xs text-parchment-soft leading-relaxed">
+                          <div className="whitespace-pre-wrap text-xs text-fg-soft leading-relaxed">
                             {tag.content}
                           </div>
                         </div>
@@ -5297,10 +5286,10 @@ if (modelsResult.models.length > 0) {
               {utilityPanelTab === 'summarization' && (
                 <div className="space-y-4">
                   {/* Enable/Disable Toggle */}
-                  <div className="flex items-center justify-between bg-ink-hover/50 p-3 rounded-xl border border-line-strong/50">
+                  <div className="flex items-center justify-between bg-sunken/50 p-3 rounded-xl border border-line-strong/50">
                     <div>
-                      <p className="text-sm font-medium text-parchment">Summarization</p>
-                      <p className="text-xs text-parchment-muted mt-0.5">Compress context to save tokens</p>
+                      <p className="text-sm font-medium text-fg">Summarization</p>
+                      <p className="text-xs text-fg-muted mt-0.5">Compress context to save tokens</p>
                     </div>
                     <button
                       onClick={() => {
@@ -5313,7 +5302,7 @@ if (modelsResult.models.length > 0) {
                         }));
                       }}
                       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                        globalSettings.summarization.enabled ? 'bg-ember' : 'bg-line-strong'
+                        globalSettings.summarization.enabled ? 'bg-pen' : 'bg-line-strong'
                       }`}
                     >
                       <span
@@ -5327,12 +5316,12 @@ if (modelsResult.models.length > 0) {
                   {globalSettings.summarization.enabled ? (
                     <>
                       {/* Quick Actions */}
-                      <div className="bg-ink-hover/30 rounded-xl border border-line-strong/50 p-3">
-                        <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider mb-3">Quick Actions</p>
+                      <div className="bg-sunken/30 rounded-xl border border-line-strong/50 p-3">
+                        <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-3">Quick Actions</p>
                         <button
                           onClick={handleSummarize}
                           disabled={isSummarizing || isLoading || currentConversation.messages.length <= (globalSettings.summarization.recentMessagesCount ?? 10)}
-                          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-ember hover:bg-ember-soft rounded-lg transition-colors text-xs text-ink disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+                          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-pen hover:bg-pen-soft rounded-lg transition-colors text-xs text-page disabled:opacity-50 disabled:cursor-not-allowed font-medium"
                         >
                           {isSummarizing ? (
                             <>
@@ -5355,15 +5344,15 @@ if (modelsResult.models.length > 0) {
 
                       {/* Summary Memory */}
                       {currentConversation.summaryMemory && (
-                        <div className="bg-ink-hover/30 rounded-xl border border-line-strong/50 p-3">
+                        <div className="bg-sunken/30 rounded-xl border border-line-strong/50 p-3">
                           <div className="flex items-center justify-between mb-2">
-                            <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Summary Memory</p>
-                            <span className="text-xs text-parchment-muted">
+                            <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Summary Memory</p>
+                            <span className="text-xs text-fg-muted">
                               {currentConversation.messages.length} msgs
                             </span>
                           </div>
-                          <div className="bg-ink-raised/50 rounded-lg p-3 max-h-48 overflow-y-auto">
-                            <p className="whitespace-pre-wrap text-xs text-parchment-soft leading-relaxed">
+                          <div className="bg-raised/50 rounded-lg p-3 max-h-48 overflow-y-auto">
+                            <p className="whitespace-pre-wrap text-xs text-fg-soft leading-relaxed">
                               {currentConversation.summaryMemory}
                             </p>
                           </div>
@@ -5371,12 +5360,12 @@ if (modelsResult.models.length > 0) {
                       )}
 
                       {/* Configuration */}
-                      <div className="bg-ink-hover/30 rounded-xl border border-line-strong/50 p-3 space-y-3">
-                        <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Settings</p>
+                      <div className="bg-sunken/30 rounded-xl border border-line-strong/50 p-3 space-y-3">
+                        <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Settings</p>
 
                         {/* Quality */}
                         <div>
-                          <label className="block text-xs font-medium text-parchment-muted mb-1.5">Quality</label>
+                          <label className="block text-xs font-medium text-fg-muted mb-1.5">Quality</label>
                           <select
                             value={globalSettings.summarization.quality}
                             onChange={(e) => {
@@ -5388,7 +5377,7 @@ if (modelsResult.models.length > 0) {
                                 }
                               }));
                             }}
-                            className="w-full bg-ink-raised text-parchment rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                            className="w-full bg-raised text-fg rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                           >
                             <option value="fast">Fast - Compact</option>
                             <option value="balanced">Balanced - Good detail</option>
@@ -5398,7 +5387,7 @@ if (modelsResult.models.length > 0) {
 
                         {/* Trigger */}
                         <div>
-                          <label className="block text-xs font-medium text-parchment-muted mb-1.5">Trigger</label>
+                          <label className="block text-xs font-medium text-fg-muted mb-1.5">Trigger</label>
                           <select
                             value={globalSettings.summarization.trigger}
                             onChange={(e) => {
@@ -5410,7 +5399,7 @@ if (modelsResult.models.length > 0) {
                                 }
                               }));
                             }}
-                            className="w-full bg-ink-raised text-parchment rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                            className="w-full bg-raised text-fg rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                           >
                             <option value="manual">Manual only</option>
                             <option value="auto-length">Auto (by length)</option>
@@ -5421,8 +5410,8 @@ if (modelsResult.models.length > 0) {
                         {/* Recent messages to keep */}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
-                            <label className="text-xs font-medium text-parchment-muted">Keep recent messages</label>
-                            <span className="text-xs text-parchment-muted">{globalSettings.summarization.recentMessagesCount}</span>
+                            <label className="text-xs font-medium text-fg-muted">Keep recent messages</label>
+                            <span className="text-xs text-fg-muted">{globalSettings.summarization.recentMessagesCount}</span>
                           </div>
                           <input
                             type="range"
@@ -5434,14 +5423,14 @@ if (modelsResult.models.length > 0) {
                               ...globalSettings,
                               summarization: { ...globalSettings.summarization, recentMessagesCount: parseInt(e.target.value) }
                             })}
-                            className="w-full accent-ember"
+                            className="w-full accent-pen"
                           />
                         </div>
 
                         {/* Summary length */}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
-                            <label className="text-xs font-medium text-parchment-muted">Max summary tokens</label>
+                            <label className="text-xs font-medium text-fg-muted">Max summary tokens</label>
                             <div className="flex items-center gap-2">
                               <input
                                 type="number"
@@ -5458,7 +5447,7 @@ if (modelsResult.models.length > 0) {
                                     });
                                   }
                                 }}
-                                className="w-20 bg-ink-raised text-parchment text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember text-center"
+                                className="w-20 bg-raised text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen text-center"
                               />
                             </div>
                           </div>
@@ -5472,9 +5461,9 @@ if (modelsResult.models.length > 0) {
                               ...globalSettings,
                               summarization: { ...globalSettings.summarization, summaryLength: parseInt(e.target.value) }
                             })}
-                            className="w-full accent-ember"
+                            className="w-full accent-pen"
                           />
-                          <div className="flex justify-between text-xs text-parchment-muted mt-1">
+                          <div className="flex justify-between text-xs text-fg-muted mt-1">
                             <span>200</span>
                             <span>4000</span>
                           </div>
@@ -5485,8 +5474,8 @@ if (modelsResult.models.length > 0) {
                           <>
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <label className="text-xs font-medium text-parchment-muted">Message threshold</label>
-                                <span className="text-xs text-parchment-muted">{globalSettings.summarization.messageThreshold}</span>
+                                <label className="text-xs font-medium text-fg-muted">Message threshold</label>
+                                <span className="text-xs text-fg-muted">{globalSettings.summarization.messageThreshold}</span>
                               </div>
                               <input
                                 type="range"
@@ -5498,13 +5487,13 @@ if (modelsResult.models.length > 0) {
                                   ...globalSettings,
                                   summarization: { ...globalSettings.summarization, messageThreshold: parseInt(e.target.value) }
                                 })}
-                                className="w-full accent-ember"
+                                className="w-full accent-pen"
                               />
                             </div>
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <label className="text-xs font-medium text-parchment-muted">Token threshold</label>
-                                <span className="text-xs text-parchment-muted">{globalSettings.summarization.tokenThreshold.toLocaleString()}</span>
+                                <label className="text-xs font-medium text-fg-muted">Token threshold</label>
+                                <span className="text-xs text-fg-muted">{globalSettings.summarization.tokenThreshold.toLocaleString()}</span>
                               </div>
                               <input
                                 type="range"
@@ -5516,7 +5505,7 @@ if (modelsResult.models.length > 0) {
                                   ...globalSettings,
                                   summarization: { ...globalSettings.summarization, tokenThreshold: parseInt(e.target.value) }
                                 })}
-                                className="w-full accent-ember"
+                                className="w-full accent-pen"
                               />
                             </div>
                           </>
@@ -5526,8 +5515,8 @@ if (modelsResult.models.length > 0) {
                         {globalSettings.summarization.trigger === "periodic" && (
                           <div>
                             <div className="flex items-center justify-between mb-1.5">
-                              <label className="text-xs font-medium text-parchment-muted">Summarize every</label>
-                              <span className="text-xs text-parchment-muted">{globalSettings.summarization.periodicInterval} msgs</span>
+                              <label className="text-xs font-medium text-fg-muted">Summarize every</label>
+                              <span className="text-xs text-fg-muted">{globalSettings.summarization.periodicInterval} msgs</span>
                             </div>
                             <input
                               type="range"
@@ -5539,14 +5528,14 @@ if (modelsResult.models.length > 0) {
                                 ...globalSettings,
                                 summarization: { ...globalSettings.summarization, periodicInterval: parseInt(e.target.value) }
                               })}
-                              className="w-full accent-ember"
+                              className="w-full accent-pen"
                             />
                           </div>
                         )}
 
                         {/* Provider */}
                         <div>
-                          <label className="block text-xs font-medium text-parchment-muted mb-1.5">Provider</label>
+                          <label className="block text-xs font-medium text-fg-muted mb-1.5">Provider</label>
                           <select
                             value={globalSettings.summarization.provider || ''}
                             onChange={(e) => {
@@ -5559,7 +5548,7 @@ if (modelsResult.models.length > 0) {
                                 }
                               }));
                             }}
-                            className="w-full bg-ink-raised text-parchment rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                            className="w-full bg-raised text-fg rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                           >
                             <option value="">Use global provider</option>
                             {AVAILABLE_PROVIDERS.map(provider => (
@@ -5572,7 +5561,7 @@ if (modelsResult.models.length > 0) {
 
                         {/* Model */}
                         <div>
-                          <label className="block text-xs font-medium text-parchment-muted mb-1.5">Model</label>
+                          <label className="block text-xs font-medium text-fg-muted mb-1.5">Model</label>
                           <select
                             value={globalSettings.summarization.modelId || ''}
                             onChange={(e) => {
@@ -5584,7 +5573,7 @@ if (modelsResult.models.length > 0) {
                                 }
                               }));
                             }}
-                            className="w-full bg-ink-raised text-parchment rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                            className="w-full bg-raised text-fg rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                           >
                             <option value="">Use global model</option>
                             {(() => {
@@ -5601,7 +5590,7 @@ if (modelsResult.models.length > 0) {
 
                         {/* Custom Instructions */}
                         <div>
-                          <label className="block text-xs font-medium text-parchment-muted mb-1.5">Custom instructions</label>
+                          <label className="block text-xs font-medium text-fg-muted mb-1.5">Custom instructions</label>
                           <textarea
                             value={globalSettings.summarization.instructions || ''}
                             onChange={(e) => {
@@ -5614,7 +5603,7 @@ if (modelsResult.models.length > 0) {
                               }));
                             }}
                             placeholder="Optional custom instructions for summarization..."
-                            className="w-full bg-ink-raised text-parchment placeholder-parchment-muted rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember resize-none"
+                            className="w-full bg-raised text-fg placeholder-fg-muted rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen resize-none"
                             rows={2}
                           />
                         </div>
@@ -5622,13 +5611,13 @@ if (modelsResult.models.length > 0) {
                     </>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-center">
-                      <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                        <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                        <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                       </div>
-                      <p className="text-sm text-parchment-muted">Summarization disabled</p>
-                      <p className="text-xs text-parchment-muted mt-1">Toggle on to compress context</p>
+                      <p className="text-sm text-fg-muted">Summarization disabled</p>
+                      <p className="text-xs text-fg-muted mt-1">Toggle on to compress context</p>
                     </div>
                   )}
                 </div>
@@ -5638,11 +5627,11 @@ if (modelsResult.models.length > 0) {
               {utilityPanelTab === 'debug' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">API Payload Preview</p>
+                    <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">API Payload Preview</p>
                     {apiDebugPayload && (
                       <button
                         onClick={() => setApiDebugPayload(null)}
-                        className="text-xs text-parchment-muted hover:text-parchment-soft"
+                        className="text-xs text-fg-muted hover:text-fg-soft"
                       >
                         Clear
                       </button>
@@ -5651,22 +5640,22 @@ if (modelsResult.models.length > 0) {
                   
                   {!apiDebugPayload ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center">
-                      <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                        <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                        <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
                         </svg>
                       </div>
-                      <p className="text-sm text-parchment-muted">No debug data</p>
-                      <p className="text-xs text-parchment-muted mt-1">Send a message to see the API payload</p>
+                      <p className="text-sm text-fg-muted">No debug data</p>
+                      <p className="text-xs text-fg-muted mt-1">Send a message to see the API payload</p>
                     </div>
                   ) : (
                     <div className="relative">
-                      <pre className="bg-ink text-parchment-soft text-xs p-3 rounded-lg border border-line-strong overflow-x-auto max-h-96 whitespace-pre-wrap">
+                      <pre className="bg-page text-fg-soft text-xs p-3 rounded-lg border border-line-strong overflow-x-auto max-h-96 whitespace-pre-wrap">
                         {apiDebugPayload}
                       </pre>
                       <button
                         onClick={() => navigator.clipboard.writeText(apiDebugPayload || '')}
-                        className="absolute top-2 right-2 px-2 py-1 bg-ink-hover text-parchment-muted text-xs rounded hover:bg-line-strong transition-colors"
+                        className="absolute top-2 right-2 px-2 py-1 bg-sunken text-fg-muted text-xs rounded hover:bg-line-strong transition-colors"
                       >
                         Copy
                       </button>
@@ -5679,14 +5668,14 @@ if (modelsResult.models.length > 0) {
               {utilityPanelTab === 'logs' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Debug Logs</p>
+                    <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Debug Logs</p>
                     <div className="flex gap-2">
                       <button
                         onClick={() => {
                           const text = exportLogs();
                           navigator.clipboard.writeText(text);
                         }}
-                        className="text-xs text-parchment-muted hover:text-parchment-soft"
+                        className="text-xs text-fg-muted hover:text-fg-soft"
                       >
                         Copy
                       </button>
@@ -5695,7 +5684,7 @@ if (modelsResult.models.length > 0) {
                           clearLogs();
                           setDebugLogs([]);
                         }}
-                        className="text-xs text-red-400 hover:text-red-300"
+                        className="text-xs text-pen hover:text-pen"
                       >
                         Clear
                       </button>
@@ -5704,13 +5693,13 @@ if (modelsResult.models.length > 0) {
                   
                   {debugLogs.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center">
-                      <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                        <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                        <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                       </div>
-                      <p className="text-sm text-parchment-muted">No logs yet</p>
-                      <p className="text-xs text-parchment-muted mt-1">Logs are saved automatically when errors occur</p>
+                      <p className="text-sm text-fg-muted">No logs yet</p>
+                      <p className="text-xs text-fg-muted mt-1">Logs are saved automatically when errors occur</p>
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -5719,27 +5708,27 @@ if (modelsResult.models.length > 0) {
                           key={`${log.timestamp}-${idx}`}
                           className={`rounded-lg border p-2.5 ${
                             log.level === 'error'
-                              ? 'bg-red-950/30 border-red-900/50'
+                              ? 'bg-pen-tint border-[#EBC3BE]'
                               : log.level === 'warn'
-                              ? 'bg-yellow-950/30 border-yellow-900/50'
-                              : 'bg-ink-hover/50 border-line-strong/50'
+                              ? 'bg-[#FFF6E0] border-[#F0D9A0]'
+                              : 'bg-sunken/50 border-line-strong/50'
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
                             <span className={`text-xs font-mono font-semibold ${
                               log.level === 'error'
-                                ? 'text-red-400'
+                                ? 'text-pen'
                                 : log.level === 'warn'
-                                ? 'text-yellow-400'
-                                : 'text-parchment-muted'
+                                ? 'text-[#8A5A00]'
+                                : 'text-fg-muted'
                             }`}>
                               {log.level.toUpperCase()}
                             </span>
-                            <span className="text-xs text-parchment-muted">
+                            <span className="text-xs text-fg-muted">
                               {new Date(log.timestamp).toLocaleTimeString()}
                             </span>
                           </div>
-                          <div className="text-xs text-parchment-soft whitespace-pre-wrap break-words leading-relaxed">
+                          <div className="text-xs text-fg-soft whitespace-pre-wrap break-words leading-relaxed">
                             {log.args.join('\n')}
                           </div>
                         </div>
@@ -5753,14 +5742,14 @@ if (modelsResult.models.length > 0) {
               {utilityPanelTab === 'logs' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Debug Logs</p>
+                    <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Debug Logs</p>
                     <div className="flex gap-2">
                       <button
                         onClick={() => {
                           const text = exportLogs();
                           navigator.clipboard.writeText(text);
                         }}
-                        className="text-xs text-parchment-muted hover:text-parchment-soft"
+                        className="text-xs text-fg-muted hover:text-fg-soft"
                       >
                         Copy
                       </button>
@@ -5769,7 +5758,7 @@ if (modelsResult.models.length > 0) {
                           clearLogs();
                           setDebugLogs([]);
                         }}
-                        className="text-xs text-red-400 hover:text-red-300"
+                        className="text-xs text-pen hover:text-pen"
                       >
                         Clear
                       </button>
@@ -5778,13 +5767,13 @@ if (modelsResult.models.length > 0) {
                   
                   {debugLogs.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center">
-                      <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                        <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                        <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                       </div>
-                      <p className="text-sm text-parchment-muted">No logs yet</p>
-                      <p className="text-xs text-parchment-muted mt-1">Logs are saved automatically when errors occur</p>
+                      <p className="text-sm text-fg-muted">No logs yet</p>
+                      <p className="text-xs text-fg-muted mt-1">Logs are saved automatically when errors occur</p>
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -5793,27 +5782,27 @@ if (modelsResult.models.length > 0) {
                           key={`${log.timestamp}-${idx}`}
                           className={`rounded-lg border p-2.5 ${
                             log.level === 'error'
-                              ? 'bg-red-950/30 border-red-900/50'
+                              ? 'bg-pen-tint border-[#EBC3BE]'
                               : log.level === 'warn'
-                              ? 'bg-yellow-950/30 border-yellow-900/50'
-                              : 'bg-ink-hover/50 border-line-strong/50'
+                              ? 'bg-[#FFF6E0] border-[#F0D9A0]'
+                              : 'bg-sunken/50 border-line-strong/50'
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
                             <span className={`text-xs font-mono font-semibold ${
                               log.level === 'error'
-                                ? 'text-red-400'
+                                ? 'text-pen'
                                 : log.level === 'warn'
-                                ? 'text-yellow-400'
-                                : 'text-parchment-muted'
+                                ? 'text-[#8A5A00]'
+                                : 'text-fg-muted'
                             }`}>
                               {log.level.toUpperCase()}
                             </span>
-                            <span className="text-xs text-parchment-muted">
+                            <span className="text-xs text-fg-muted">
                               {new Date(log.timestamp).toLocaleTimeString()}
                             </span>
                           </div>
-                          <div className="text-xs text-parchment-soft whitespace-pre-wrap break-words leading-relaxed">
+                          <div className="text-xs text-fg-soft whitespace-pre-wrap break-words leading-relaxed">
                             {log.args.join('\n')}
                           </div>
                         </div>
@@ -5828,11 +5817,68 @@ if (modelsResult.models.length > 0) {
       )}
 
 
+      {/* Message actions sheet */}
+      {view === "chat" && currentConversation && showMessageMenu !== null && currentConversation.messages[showMessageMenu] && (() => {
+        const index = showMessageMenu;
+        const message = currentConversation.messages[index];
+        const isUser = message.role === "user";
+        const isLast = index === currentConversation.messages.length - 1;
+        const text = removeThinkTags(message.content);
+        const shown = selectedPersona && selectedCharacter ? replaceMacros(text, selectedPersona.name, selectedCharacter.name) : text;
+        const direction = isUser ? shown.trim().match(/^\[Narration:\s*([\s\S]*)\]$/i) : null;
+        const canExtend = isLast && !isUser;
+        const close = () => setShowMessageMenu(null);
+        const tile = "h-[72px] rounded-2xl border border-line bg-raised text-fg text-xs font-medium flex flex-col items-center justify-center gap-1.5 hover:bg-sunken transition-colors disabled:opacity-40";
+        const row = "w-full min-h-[52px] flex items-center gap-3.5 text-left border-b border-line last:border-b-0 hover:bg-sunken/60 transition-colors";
+        return (
+          <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center">
+            <button className="absolute inset-0 bg-[#18181B]/45" aria-label="Close" onClick={close} />
+            <div role="dialog" aria-modal="true" aria-label="This line" className="relative w-full sm:max-w-md bg-page rounded-t-3xl sm:rounded-3xl px-5 pt-3 pb-6 max-h-[85vh] overflow-y-auto">
+              <div className="w-10 h-1 rounded-full bg-line-strong mx-auto mb-3 sm:hidden" aria-hidden="true" />
+              <div className="label-mono mb-2">This line</div>
+              <div className="rounded-2xl border border-line bg-raised px-4 py-3 max-h-40 overflow-hidden">
+                <div className="line-clamp-4">
+                  {direction ? (
+                    <>
+                      <div className="label-mono mb-1">Your direction</div>
+                      <p className="m-0 font-mono text-[14px] leading-relaxed text-fg-soft whitespace-pre-wrap">{direction[1]}</p>
+                    </>
+                  ) : (
+                    <ScriptText content={shown} speaker={isUser ? selectedPersona?.name : selectedCharacter?.name} mainCharacter={selectedCharacter?.name} isUser={isUser} />
+                  )}
+                </div>
+                {message.modelName && <div className="font-mono text-[11px] text-fg-muted mt-2 uppercase">{message.modelName}</div>}
+              </div>
+              <div className={`grid ${canExtend ? "grid-cols-4" : "grid-cols-2"} gap-2 mt-4`}>
+                {canExtend && <button className={tile} disabled={isLoading} onClick={() => { close(); handleRetry(); }}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>New take
+                </button>}
+                <button className={tile} onClick={() => { close(); handleStartEditMessage(index); }}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L19 9l-4-4L4 16z" /></svg>Edit
+                </button>
+                <button className={tile} onClick={() => { navigator.clipboard?.writeText(shown); close(); }}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg>Copy
+                </button>
+                {canExtend && <button className={tile} disabled={isLoading} onClick={() => { close(); handleContinue(); }}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>Keep writing
+                </button>}
+              </div>
+              <div className="mt-3">
+                <button className={`${row} text-pen`} onClick={() => { close(); handleDeleteMessage(index); }}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+                  <span className="flex-1"><span className="block text-[15px] font-medium">Delete this line</span><span className="block text-[12.5px] text-fg-muted">Removes it from the story</span></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Scroll to bottom button */}
       {view === "chat" && currentConversation && showScrollToBottom && (
         <button
           onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })}
-          className="fixed bottom-40 sm:bottom-44 left-1/2 lg:left-[calc(50%+132px)] xl:left-[calc(50%-28px)] -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2 bg-ink-hover border border-line-strong text-parchment rounded-full shadow-lg hover:bg-line-strong transition-all"
+          className="fixed bottom-40 sm:bottom-44 left-1/2 lg:left-[calc(50%+132px)] xl:left-[calc(50%-28px)] -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2 bg-sunken border border-line-strong text-fg rounded-full shadow-lg hover:bg-line-strong transition-all"
           title="Scroll to bottom"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -5846,65 +5892,91 @@ if (modelsResult.models.length > 0) {
       {view === "chat" && currentConversation && selectedCharacter && (() => {
         const modelId = globalSettings.modelId || getActiveProfile(activeProvider)?.selectedModel || "";
         const providerName = AVAILABLE_PROVIDERS.find(p => p.id === activeProvider)?.name || "AI";
+        const card = "rounded-2xl border border-line bg-raised";
+        const row = "w-full min-h-[52px] flex items-center gap-3.5 px-1 text-left border-b border-line last:border-b-0 hover:bg-sunken/60 transition-colors";
+        const chev = <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>;
+        const scenario = selectedCharacter.scenario?.trim()
+          ? (selectedPersona ? replaceMacros(selectedCharacter.scenario, selectedPersona.name, selectedCharacter.name) : selectedCharacter.scenario)
+          : "";
         const panelBody = (
           <div className="flex flex-col gap-5 h-full overflow-y-auto px-5 pb-6">
-            <div className="aspect-[4/5] max-h-[240px] w-full rounded-2xl border border-line bg-ink-raised overflow-hidden flex items-center justify-center">
-              {selectedCharacter.avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={selectedCharacter.avatar} alt={selectedCharacter.name} className="w-full h-full object-cover" />
-              ) : (
-                <span className="font-story text-6xl text-parchment-muted">{selectedCharacter.name.charAt(0).toUpperCase()}</span>
-              )}
-            </div>
-            <div>
-              <h2 className="font-story text-2xl font-semibold text-parchment">{selectedCharacter.name}</h2>
-              {selectedCharacter.description && (
-                <p className="mt-1 text-[13px] leading-relaxed text-parchment-muted line-clamp-4 whitespace-pre-wrap">{selectedCharacter.description}</p>
-              )}
+            {scenario && (
+              <section>
+                <div className="label-mono mb-2">Setting</div>
+                <p className={`${card} m-0 px-4 py-3 font-story text-[15px] leading-relaxed text-fg-soft whitespace-pre-wrap line-clamp-5`}>{scenario}</p>
+              </section>
+            )}
+            <section className="flex flex-col gap-2">
+              <div className="label-mono">Cast</div>
               <button
                 onClick={() => { setShowCharacterCardModal(true); setShowScenePanel(false); }}
-                className="mt-2 py-1.5 text-xs text-ember hover:text-ember-soft transition-colors"
+                className={`${card} p-3 flex items-center gap-3 text-left hover:bg-sunken/60 transition-colors`}
               >
-                Open character card
+                {selectedCharacter.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={selectedCharacter.avatar} alt="" className="w-11 h-11 rounded-full object-cover flex-shrink-0" />
+                ) : (
+                  <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white" style={{ background: speakerColor(selectedCharacter.name, selectedCharacter.name) }}>
+                    {selectedCharacter.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="flex-1 min-w-0">
+                  <span className="block font-story text-[17px] text-fg truncate">{selectedCharacter.name}</span>
+                  <span className="block text-[12.5px] text-fg-muted line-clamp-1">{selectedCharacter.description}</span>
+                </span>
+                {chev}
               </button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-parchment-muted">Story so far</div>
-              {currentConversation.summaryMemory?.trim() ? (
-                <p className="text-[13px] leading-relaxed text-parchment-soft whitespace-pre-wrap line-clamp-[10]">{currentConversation.summaryMemory}</p>
-              ) : (
-                <p className="text-[13px] leading-relaxed text-parchment-muted">No summary yet. Make one from Utilities, Summarize.</p>
+              {selectedPersona && (
+                <div className={`${card} p-3 flex items-center gap-3`}>
+                  <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white bg-you">
+                    {selectedPersona.name.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2"><span className="font-story text-[17px] text-fg truncate">{selectedPersona.name}</span><span className="font-mono text-[10px] font-semibold text-you bg-you-tint px-1.5 py-0.5 rounded">YOU</span></span>
+                    <span className="block text-[12.5px] text-fg-muted line-clamp-1">{selectedPersona.description}</span>
+                  </span>
+                </div>
               )}
-              <button
-                onClick={() => { setShowUtilityPanel(true); setShowScenePanel(false); }}
-                className="self-start py-1.5 text-xs text-ember hover:text-ember-soft transition-colors"
-              >
-                Utilities
+            </section>
+            <section>
+              <div className="label-mono mb-2">Story so far</div>
+              <div className={`${card} px-4 py-3 bg-[#FFFDF8]`}>
+                {currentConversation.summaryMemory?.trim() ? (
+                  <p className="m-0 font-story text-[15px] leading-relaxed text-fg-soft whitespace-pre-wrap line-clamp-[8]">{currentConversation.summaryMemory}</p>
+                ) : (
+                  <p className="m-0 text-[13px] leading-relaxed text-fg-muted">No summary yet. Long stories get one so the model remembers early scenes.</p>
+                )}
+              </div>
+            </section>
+            <section className="flex flex-col">
+              <div className="label-mono mb-1">This story</div>
+              <button className={row} onClick={() => { setShowInstructionModal(true); setShowScenePanel(false); }}>
+                <span className="flex-1"><span className="block text-[15px] font-medium text-fg">Story style</span><span className="block text-[12.5px] text-fg-muted">How replies are written</span></span>{chev}
               </button>
-            </div>
-            <dl className="mt-auto flex flex-col gap-2 text-[13px] border-t border-line pt-4">
-              <div className="flex justify-between gap-3"><dt className="text-parchment-muted">Playing as</dt><dd className="text-parchment truncate">{selectedPersona?.name}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-parchment-muted">Provider</dt><dd className="text-parchment truncate">{providerName}</dd></div>
-              {modelId && (
-                <div className="flex justify-between gap-3"><dt className="text-parchment-muted">Model</dt><dd className="text-parchment truncate" title={modelId}>{modelId.split("/").pop()}</dd></div>
-              )}
-              <div className="flex justify-between gap-3"><dt className="text-parchment-muted">Context</dt><dd className="text-parchment tabular-nums">~{contextTokens.toLocaleString()} tokens</dd></div>
-            </dl>
+              <button className={row} onClick={() => { setShowUtilityPanel(true); setShowScenePanel(false); }}>
+                <span className="flex-1"><span className="block text-[15px] font-medium text-fg">Memory and tools</span><span className="block text-[12.5px] text-fg-muted">Summaries, tags, logs</span></span>{chev}
+              </button>
+              <button className={row} onClick={() => { setShowModelsModal(true); setShowScenePanel(false); }}>
+                <span className="flex-1 min-w-0"><span className="block text-[15px] font-medium text-fg">Model</span><span className="block font-mono text-[11px] text-fg-muted truncate" title={modelId}>{providerName}{modelId ? ` · ${modelId.split("/").pop()}` : ""} · ~{contextTokens.toLocaleString()} tokens</span></span>{chev}
+              </button>
+            </section>
           </div>
         );
         return (
           <>
-            <aside className="hidden xl:flex flex-col fixed top-0 right-0 bottom-0 w-[320px] pt-[96px] border-l border-line bg-ink z-40">
+            <aside className="hidden xl:flex flex-col fixed top-0 right-0 bottom-0 w-[320px] pt-[96px] border-l border-line bg-page z-40">
+              <h2 className="m-0 px-5 pb-3 font-story text-[22px] font-medium text-fg">Scene</h2>
               {panelBody}
             </aside>
             {showScenePanel && (
               <div className="xl:hidden fixed inset-0 z-[70]">
-                <button className="absolute inset-0 bg-black/60" aria-label="Close scene panel" onClick={() => setShowScenePanel(false)} />
-                <aside className="absolute top-0 right-0 bottom-0 w-[min(340px,88vw)] bg-ink border-l border-line flex flex-col pt-4">
-                  <div className="flex justify-end px-3 pb-2">
+                <button className="absolute inset-0 bg-[#18181B]/45" aria-label="Close scene panel" onClick={() => setShowScenePanel(false)} />
+                <aside className="absolute top-0 right-0 bottom-0 w-[min(360px,92vw)] bg-page border-l border-line flex flex-col pt-4">
+                  <div className="flex items-center justify-between pl-5 pr-3 pb-2">
+                    <h2 className="m-0 font-story text-[22px] font-medium text-fg">Scene</h2>
                     <button
                       onClick={() => setShowScenePanel(false)}
-                      className="w-11 h-11 flex items-center justify-center rounded-xl text-parchment-muted hover:text-parchment hover:bg-ink-hover"
+                      className="w-11 h-11 flex items-center justify-center rounded-xl text-fg-muted hover:text-fg hover:bg-sunken"
                       aria-label="Close"
                     >
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
@@ -5919,30 +5991,27 @@ if (modelsResult.models.length > 0) {
       })()}
 
       {view === "chat" && currentConversation && (
-        <div className="fixed bottom-0 left-0 lg:left-[264px] right-0 xl:right-[320px] border-t border-line bg-ink/95 backdrop-blur-xl z-50">
-          <div className="max-w-[680px] mx-auto px-3 sm:px-4 pt-3 pb-3 sm:pb-4">
-            <form onSubmit={handleSubmit} className="rounded-2xl border border-line-strong focus-within:border-ember/60 bg-ink-raised px-3 pt-2.5 pb-2 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Message type">
-                <div className="relative mr-1">
+        <div className="fixed bottom-0 left-0 lg:left-[264px] right-0 xl:right-[320px] border-t border-line bg-raised z-50">
+          <div className="max-w-[680px] mx-auto px-3 sm:px-4 pt-2.5 pb-3 sm:pb-4">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowPersonaMenu((v) => !v)}
                     aria-expanded={showPersonaMenu}
                     aria-haspopup="menu"
-                    className="h-8 pl-1 pr-2.5 rounded-full flex items-center gap-1.5 text-xs text-parchment hover:bg-ink-hover transition-colors"
+                    className="h-9 px-2.5 rounded-xl border border-you-line bg-you-tint text-you font-mono text-xs font-semibold uppercase tracking-[0.1em] flex items-center gap-1 max-w-[120px]"
                     title="Change who you play"
                   >
-                    <span className="w-6 h-6 rounded-full bg-speaker-user/20 text-speaker-user font-semibold flex items-center justify-center">
-                      {selectedPersona?.name.charAt(0).toUpperCase()}
-                    </span>
-                    <span className="max-w-[90px] truncate">as {selectedPersona?.name}</span>
-                    <svg className="w-3 h-3 text-parchment-muted" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="m6 9 6 6 6-6" /></svg>
+                    <span className="truncate">{selectedPersona?.name}</span>
+                    <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="m6 9 6 6 6-6" /></svg>
                   </button>
                   {showPersonaMenu && (
                     <>
                       <button type="button" className="fixed inset-0 z-10 cursor-default" aria-label="Close" onClick={() => setShowPersonaMenu(false)} />
-                      <div role="menu" className="absolute bottom-full left-0 mb-2 z-20 w-56 max-h-64 overflow-y-auto rounded-xl border border-line-strong bg-ink-raised shadow-xl py-1">
-                        <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-parchment-muted">Play as</div>
+                      <div role="menu" className="absolute bottom-full left-0 mb-2 z-20 w-56 max-h-64 overflow-y-auto rounded-xl border border-line-strong bg-raised shadow-xl py-1">
+                        <div className="px-3 py-1.5 label-mono">Play as</div>
                         {personas.map((p) => (
                           <button
                             key={p.id}
@@ -5950,7 +6019,7 @@ if (modelsResult.models.length > 0) {
                             role="menuitemradio"
                             aria-checked={p.id === selectedPersona?.id}
                             onClick={() => switchPersona(p)}
-                            className={`w-full px-3 py-2.5 text-left text-sm flex items-center justify-between gap-2 hover:bg-ink-hover ${p.id === selectedPersona?.id ? "text-ember" : "text-parchment"}`}
+                            className={`w-full px-3 py-2.5 text-left text-sm flex items-center justify-between gap-2 hover:bg-sunken ${p.id === selectedPersona?.id ? "text-you font-semibold" : "text-fg"}`}
                           >
                             <span className="truncate">{p.name}</span>
                             {p.id === selectedPersona?.id && <span aria-hidden="true">✓</span>}
@@ -5960,23 +6029,24 @@ if (modelsResult.models.length > 0) {
                     </>
                   )}
                 </div>
-                {INPUT_MODES.map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => startInputPart(mode.id)}
-                    aria-pressed={inputMode === mode.id}
-                    title={mode.hint}
-                    className={`h-8 px-3.5 rounded-full text-xs transition-colors ${
-                      inputMode === mode.id
-                        ? "bg-ember text-ink font-semibold"
-                        : "border border-line-strong text-parchment hover:bg-ink-hover"
-                    }`}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
+                <div role="radiogroup" aria-label="Line type" className="flex-1 grid grid-cols-4 gap-0.5 bg-sunken rounded-xl p-[3px]">
+                  {INPUT_MODES.map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      role="radio"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => startInputPart(mode.id)}
+                      aria-checked={inputMode === mode.id}
+                      title={mode.hint}
+                      className={`h-[30px] rounded-[9px] text-[13px] font-semibold transition-colors ${
+                        inputMode === mode.id ? "bg-raised text-fg shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-fg-muted hover:text-fg"
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="flex items-end gap-2">
                 <textarea
@@ -5995,8 +6065,10 @@ if (modelsResult.models.length > 0) {
                   }
                   rows={1}
                   aria-label="Your message"
-                  className="flex-1 bg-transparent text-parchment placeholder-parchment-muted font-story text-[16px] sm:text-[17px] px-1 py-2 resize-none focus:outline-none focus-visible:outline-none"
-                  style={{ minHeight: "44px", maxHeight: "140px" }}
+                  className={`flex-1 bg-page text-fg placeholder-fg-muted border border-line-strong rounded-2xl px-3.5 py-3 resize-none focus:outline-none focus:border-fg-muted focus-visible:outline-none ${
+                    inputMode === "narrate" ? "font-mono text-[14px]" : inputMode === "do" ? "font-story italic text-[16px]" : "font-story text-[17px]"
+                  }`}
+                  style={{ minHeight: "48px", maxHeight: "140px" }}
                   disabled={isLoading}
                 />
                 {isLoading ? (
@@ -6013,7 +6085,7 @@ if (modelsResult.models.length > 0) {
                       setStreamingContent("");
                       setStreamingThinking("");
                     }}
-                    className="flex-shrink-0 w-11 h-11 flex items-center justify-center rounded-xl border border-line-strong text-parchment hover:text-red-400 hover:bg-ink-hover transition-colors"
+                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-2xl border border-line-strong bg-raised text-fg hover:text-pen hover:bg-sunken transition-colors"
                     title="Stop"
                     aria-label="Stop"
                   >
@@ -6023,46 +6095,51 @@ if (modelsResult.models.length > 0) {
                   <button
                     key="send"
                     type="submit"
-                    className="flex-shrink-0 w-11 h-11 flex items-center justify-center bg-ember text-ink rounded-xl hover:bg-ember-soft transition-colors"
+                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-pen text-white rounded-2xl hover:bg-pen-soft transition-colors"
                     title={input.trim() ? "Send" : "Empty: new reply or resend last"}
                     aria-label="Send"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 19V5M5 12l7-7 7 7" />
                     </svg>
                   </button>
                 )}
               </div>
             </form>
-            <p className="hidden sm:block text-[11px] text-parchment-muted mt-2 text-center">
-              Enter sends, Shift+Enter adds a line. Send empty for a new reply.
-            </p>
+            <div className="flex items-center justify-between gap-3 mt-2 text-xs text-fg-muted">
+              <span className="truncate">{INPUT_MODES.find((m) => m.id === inputMode)?.hint}</span>
+              {!isLoading && currentConversation.messages[currentConversation.messages.length - 1]?.role === "assistant" && (
+                <button type="button" onClick={() => handleContinue()} className="flex-shrink-0 font-semibold text-pen hover:text-pen-soft">
+                  Keep writing this reply
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
 
 
       {showPersonaModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-ink-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md relative">
+        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
+          <div className="bg-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md relative">
             <button
               onClick={() => {
                 setShowPersonaModal(false);
                 setEditingPersona(null);
               }}
-              className="absolute top-4 right-4 p-1 hover:bg-ink-hover rounded-lg transition-colors"
+              className="absolute top-4 right-4 p-1 hover:bg-sunken rounded-lg transition-colors"
             >
-              <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-            <h2 className="text-xl font-semibold text-parchment mb-4">
+            <h2 className="text-xl font-semibold text-fg mb-4">
               {editingPersona ? "Edit Persona" : "Create New Persona"}
             </h2>
             
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">
+                <label className="block text-sm font-medium text-fg-muted mb-1">
                   Your Name
                 </label>
                 <input
@@ -6070,12 +6147,12 @@ if (modelsResult.models.length > 0) {
                   value={personaName}
                   onChange={(e) => setPersonaName(e.target.value)}
                   placeholder="e.g., Alex the Adventurer"
-                  className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong"
+                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">
+                <label className="block text-sm font-medium text-fg-muted mb-1">
                   Description / Personality
                 </label>
                 <textarea
@@ -6083,7 +6160,7 @@ if (modelsResult.models.length > 0) {
                   onChange={(e) => setPersonaDescription(e.target.value)}
                   placeholder="Describe who you are, your personality, background, etc..."
                   rows={4}
-                  className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                 />
               </div>
             </div>
@@ -6096,14 +6173,14 @@ if (modelsResult.models.length > 0) {
                   setPersonaName("");
                   setPersonaDescription("");
                 }}
-                className="flex-1 py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                className="flex-1 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={editingPersona ? updatePersona : createPersona}
                 disabled={!personaName.trim() || !personaDescription.trim()}
-                className="flex-1 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {editingPersona ? "Save Changes" : "Create Persona"}
               </button>
@@ -6114,66 +6191,66 @@ if (modelsResult.models.length > 0) {
 
       {/* Character Modal */}
       {showCharacterModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-ink-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-xl max-h-[90vh] overflow-y-auto relative">
+        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
+          <div className="bg-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-xl max-h-[90vh] overflow-y-auto relative">
             <button
               onClick={() => {
                 setShowCharacterModal(false);
                 resetCharacterForm();
               }}
-              className="absolute top-4 right-4 p-1 hover:bg-ink-hover rounded-lg transition-colors"
+              className="absolute top-4 right-4 p-1 hover:bg-sunken rounded-lg transition-colors"
             >
-              <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-            <h2 className="text-xl font-semibold text-parchment mb-4">
+            <h2 className="text-xl font-semibold text-fg mb-4">
               {editingCharacter ? "Edit Character" : "Create New Character"}
             </h2>
             
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">
-                  Character Name <span className="text-red-400">*</span>
+                <label className="block text-sm font-medium text-fg-muted mb-1">
+                  Character Name <span className="text-pen">*</span>
                 </label>
                 <input
                   type="text"
                   value={characterName}
                   onChange={(e) => setCharacterName(e.target.value)}
                   placeholder="e.g., Sherlock Holmes"
-                  className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong"
+                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">
-                  Description / Personality <span className="text-red-400">*</span>
+                <label className="block text-sm font-medium text-fg-muted mb-1">
+                  Description / Personality <span className="text-pen">*</span>
                 </label>
                 <textarea
                   value={characterDescription}
                   onChange={(e) => setCharacterDescription(e.target.value)}
                   placeholder="Describe the character's personality, background, and how they should behave..."
                   rows={3}
-                  className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">
-                  First Message <span className="text-red-400">*</span>
+                <label className="block text-sm font-medium text-fg-muted mb-1">
+                  First Message <span className="text-pen">*</span>
                 </label>
                 <textarea
                   value={characterFirstMessage}
                   onChange={(e) => setCharacterFirstMessage(e.target.value)}
                   placeholder="What does the character say when you first meet them?"
                   rows={3}
-                  className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                 />
               </div>
 
               {/* Avatar Upload */}
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">
+                <label className="block text-sm font-medium text-fg-muted mb-1">
                   Avatar Image (Optional)
                 </label>
                 <div className="flex items-center gap-4">
@@ -6182,19 +6259,19 @@ if (modelsResult.models.length > 0) {
                       <img 
                         src={characterAvatar} 
                         alt="Character avatar" 
-                        className="w-16 h-16 rounded-xl object-cover border-2 border-ember"
+                        className="w-16 h-16 rounded-xl object-cover border-2 border-pen"
                       />
                       <button
                         onClick={() => setCharacterAvatar("")}
-                        className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full flex items-center justify-center text-parchment hover:bg-red-600 transition-colors"
+                        className="absolute -top-2 -right-2 w-6 h-6 bg-pen rounded-full flex items-center justify-center text-fg hover:bg-pen transition-colors"
                         title="Remove avatar"
                       >
                         ×
                       </button>
                     </div>
                   ) : (
-                    <div className="w-16 h-16 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                      <span className="text-2xl text-parchment font-semibold">
+                    <div className="w-16 h-16 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                      <span className="text-2xl text-fg font-semibold">
                         {characterName ? characterName.charAt(0).toUpperCase() : "?"}
                       </span>
                     </div>
@@ -6219,7 +6296,7 @@ if (modelsResult.models.length > 0) {
                     <div className="flex flex-wrap gap-2">
                       <label
                         htmlFor="avatar-upload"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors cursor-pointer text-sm"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors cursor-pointer text-sm"
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -6230,7 +6307,7 @@ if (modelsResult.models.length > 0) {
                         type="button"
                         onClick={generateCharacterImage}
                         disabled={!characterDescription.trim() || isGeneratingImage || !providerSupportsImageGeneration(activeProvider)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                         title={!providerSupportsImageGeneration(activeProvider) ? "Current provider does not support image generation. Switch to Puter.js, Google AI Studio, or Vertex AI." : !characterDescription.trim() ? "Enter a character description first" : "Generate avatar image from description"}
                       >
                         {isGeneratingImage ? (
@@ -6250,9 +6327,9 @@ if (modelsResult.models.length > 0) {
                         )}
                       </button>
                     </div>
-                    <p className="text-xs text-parchment-muted mt-1">PNG, JPG, GIF up to 5MB</p>
+                    <p className="text-xs text-fg-muted mt-1">PNG, JPG, GIF up to 5MB</p>
                     {imageGenerationError && (
-                      <p className="text-xs text-red-400 mt-1">{imageGenerationError}</p>
+                      <p className="text-xs text-pen mt-1">{imageGenerationError}</p>
                     )}
                   </div>
                 </div>
@@ -6260,10 +6337,10 @@ if (modelsResult.models.length > 0) {
 
               {/* Alternate Greetings Section */}
               <div className="border-t border-line-strong pt-4 mt-4">
-                <h3 className="text-sm font-medium text-parchment-soft mb-3 flex items-center gap-2">
+                <h3 className="text-sm font-medium text-fg-soft mb-3 flex items-center gap-2">
                   <span>💬</span> Alternate Greetings (Optional)
                 </h3>
-                <p className="text-xs text-parchment-muted mb-3">
+                <p className="text-xs text-fg-muted mb-3">
                   Add alternative first messages. Users can choose which greeting to start the roleplay with.
                 </p>
                 
@@ -6279,14 +6356,14 @@ if (modelsResult.models.length > 0) {
                         }}
                         placeholder="Alternative greeting message..."
                         rows={2}
-                        className="flex-1 bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none text-sm"
+                        className="flex-1 bg-sunken text-fg placeholder-fg-muted rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm"
                       />
                       <button
                         onClick={() => {
                           const newGreetings = characterAlternateGreetings.filter((_, i) => i !== idx);
                           setCharacterAlternateGreetings(newGreetings);
                         }}
-                        className="p-2 text-red-400 hover:text-red-300 hover:bg-ink-hover rounded-lg transition-colors"
+                        className="p-2 text-pen hover:text-pen hover:bg-sunken rounded-lg transition-colors"
                         title="Remove greeting"
                       >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -6298,7 +6375,7 @@ if (modelsResult.models.length > 0) {
                   
                   <button
                     onClick={() => setCharacterAlternateGreetings([...characterAlternateGreetings, ""])}
-                    className="text-sm text-ember-soft hover:text-ember-soft flex items-center gap-1"
+                    className="text-sm text-pen-soft hover:text-pen-soft flex items-center gap-1"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -6310,13 +6387,13 @@ if (modelsResult.models.length > 0) {
 
               {/* Advanced Instructions Section */}
               <div className="border-t border-line-strong pt-4 mt-4">
-                <h3 className="text-sm font-medium text-parchment-soft mb-3 flex items-center gap-2">
+                <h3 className="text-sm font-medium text-fg-soft mb-3 flex items-center gap-2">
                   <span>⚙️</span> Advanced Instructions (Optional)
                 </h3>
                 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-parchment-muted mb-1">
+                    <label className="block text-sm font-medium text-fg-muted mb-1">
                       Scenario
                     </label>
                     <textarea
@@ -6324,12 +6401,12 @@ if (modelsResult.models.length > 0) {
                       onChange={(e) => setCharacterScenario(e.target.value)}
                       placeholder="The setting or situation where the roleplay takes place..."
                       rows={2}
-                      className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none text-sm"
+                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-parchment-muted mb-1">
+                    <label className="block text-sm font-medium text-fg-muted mb-1">
                       System Prompt Override
                     </label>
                     <textarea
@@ -6337,13 +6414,13 @@ if (modelsResult.models.length > 0) {
                       onChange={(e) => setCharacterSystemPrompt(e.target.value)}
                       placeholder="Custom system prompt that replaces the default. Use {{char}} for character name..."
                       rows={2}
-                      className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none text-sm font-mono"
+                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm font-mono"
                     />
-                    <p className="text-xs text-parchment-muted mt-1">Replaces the default &quot;You are [name]...&quot; prompt</p>
+                    <p className="text-xs text-fg-muted mt-1">Replaces the default &quot;You are [name]...&quot; prompt</p>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-parchment-muted mb-1">
+                    <label className="block text-sm font-medium text-fg-muted mb-1">
                       Post-History Instructions
                     </label>
                     <textarea
@@ -6351,12 +6428,12 @@ if (modelsResult.models.length > 0) {
                       onChange={(e) => setCharacterPostHistoryInstructions(e.target.value)}
                       placeholder="Additional instructions applied after the chat history..."
                       rows={2}
-                      className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none text-sm"
+                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-parchment-muted mb-1">
+                    <label className="block text-sm font-medium text-fg-muted mb-1">
                       Example Messages
                     </label>
                     <textarea
@@ -6364,9 +6441,9 @@ if (modelsResult.models.length > 0) {
                       onChange={(e) => setCharacterMesExample(e.target.value)}
                       placeholder="{{char}}: Example dialogue showing how the character speaks...&#10;{{user}}: Example response...&#10;{{char}}: Another example..."
                       rows={3}
-                      className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none text-sm font-mono"
+                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm font-mono"
                     />
-                    <p className="text-xs text-parchment-muted mt-1">Use {`{{char}}`}, {`{{user}}`}, {`{{scenario}}`}, {`{{date}}`}, {`{{time}}`}, {`{{model}}`}, {`{{max_tokens}}`}, {`{{temperature}}`} placeholders</p>
+                    <p className="text-xs text-fg-muted mt-1">Use {`{{char}}`}, {`{{user}}`}, {`{{scenario}}`}, {`{{date}}`}, {`{{time}}`}, {`{{model}}`}, {`{{max_tokens}}`}, {`{{temperature}}`} placeholders</p>
                   </div>
                 </div>
               </div>
@@ -6378,14 +6455,14 @@ if (modelsResult.models.length > 0) {
                     setShowCharacterModal(false);
                   resetCharacterForm();
                 }}
-                className="flex-1 py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                className="flex-1 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={editingCharacter ? updateCharacter : createCharacter}
                 disabled={!characterName.trim() || !characterDescription.trim() || !characterFirstMessage.trim()}
-                className="flex-1 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {editingCharacter ? "Save Changes" : "Create Character"}
               </button>
@@ -6396,11 +6473,11 @@ if (modelsResult.models.length > 0) {
 
       {/* Greeting Selection Modal */}
       {showGreetingSelection && pendingConversationCharacter && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-ink-raised border border-line-strong rounded-2xl w-full max-w-sm sm:max-w-lg max-h-[80vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center z-50 p-4">
+          <div className="bg-raised border border-line-strong rounded-2xl w-full max-w-sm sm:max-w-lg max-h-[80vh] overflow-y-auto">
             <div className="p-4 sm:p-6">
-              <h2 className="text-xl font-semibold text-parchment mb-2">Start a New Chat</h2>
-              <p className="text-parchment-muted text-sm mb-6">
+              <h2 className="text-xl font-semibold text-fg mb-2">Start a New Chat</h2>
+              <p className="text-fg-muted text-sm mb-6">
                 {pendingConversationCharacter.name} has multiple greetings. Choose how to start:
               </p>
               
@@ -6415,15 +6492,15 @@ if (modelsResult.models.length > 0) {
                     setShowGreetingSelection(false);
                     setPendingConversationCharacter(null);
                   }}
-                  className="w-full text-left p-4 bg-ink-hover border border-line-strong rounded-xl hover:border-green-500 transition-colors group mb-4"
+                  className="w-full text-left p-4 bg-sunken border border-line-strong rounded-xl hover:border-ok transition-colors group mb-4"
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-green-400 group-hover:text-green-300">Continue from where we left off</span>
-                    <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span className="text-sm font-medium text-ok group-hover:text-ok">Continue from where we left off</span>
+                    <svg className="w-5 h-5 text-ok" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" />
                     </svg>
                   </div>
-                  <p className="text-parchment-muted text-sm">Continue your most recent conversation with {pendingConversationCharacter.name}</p>
+                  <p className="text-fg-muted text-sm">Continue your most recent conversation with {pendingConversationCharacter.name}</p>
                 </button>
               )}
               
@@ -6431,12 +6508,12 @@ if (modelsResult.models.length > 0) {
                 {/* Default first message */}
                 <button
                   onClick={() => createConversation(pendingConversationCharacter.firstMessage)}
-                  className="w-full text-left p-4 bg-ink-hover border border-line-strong rounded-xl hover:border-ember transition-colors group"
+                  className="w-full text-left p-4 bg-sunken border border-line-strong rounded-xl hover:border-pen transition-colors group"
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-ember-soft group-hover:text-ember-soft">Start with Default</span>
+                    <span className="text-sm font-medium text-pen-soft group-hover:text-pen-soft">Start with Default</span>
                   </div>
-                  <p className="text-parchment-soft italic line-clamp-2">&ldquo;{pendingConversationCharacter.firstMessage}&rdquo;</p>
+                  <p className="text-fg-soft italic line-clamp-2">&ldquo;{pendingConversationCharacter.firstMessage}&rdquo;</p>
                 </button>
                 
                 {/* Alternate greetings */}
@@ -6444,12 +6521,12 @@ if (modelsResult.models.length > 0) {
                   <button
                     key={idx}
                     onClick={() => createConversation(greeting)}
-                    className="w-full text-left p-4 bg-ink-hover border border-line-strong rounded-xl hover:border-ember transition-colors group"
+                    className="w-full text-left p-4 bg-sunken border border-line-strong rounded-xl hover:border-pen transition-colors group"
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-amber-400 group-hover:text-amber-300">Alternative {idx + 1}</span>
+                      <span className="text-sm font-medium text-[#8A5A00] group-hover:text-[#6B4600]">Alternative {idx + 1}</span>
                     </div>
-                    <p className="text-parchment-soft italic line-clamp-2">&ldquo;{greeting}&rdquo;</p>
+                    <p className="text-fg-soft italic line-clamp-2">&ldquo;{greeting}&rdquo;</p>
                   </button>
                 ))}
               </div>
@@ -6461,7 +6538,7 @@ if (modelsResult.models.length > 0) {
                     setPendingConversationCharacter(null);
                     setView("characters");
                   }}
-                  className="flex-1 py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                  className="flex-1 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
                 >
                   Cancel
                 </button>
@@ -6473,13 +6550,13 @@ if (modelsResult.models.length > 0) {
 
       {/* Character Card Modal - View/Edit Character */}
       {showCharacterCardModal && selectedCharacter && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-ink-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-xl max-h-[90vh] overflow-y-auto relative">
+        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
+          <div className="bg-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-xl max-h-[90vh] overflow-y-auto relative">
             <button
               onClick={() => setShowCharacterCardModal(false)}
-              className="absolute top-4 right-4 p-1 hover:bg-ink-hover rounded-lg transition-colors"
+              className="absolute top-4 right-4 p-1 hover:bg-sunken rounded-lg transition-colors"
             >
-              <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -6489,21 +6566,21 @@ if (modelsResult.models.length > 0) {
                 <img 
                   src={selectedCharacter.avatar} 
                   alt={selectedCharacter.name}
-                  className="w-16 h-16 rounded-xl object-cover border-2 border-ember"
+                  className="w-16 h-16 rounded-xl object-cover border-2 border-pen"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-xl bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                  <span className="text-2xl text-parchment font-semibold">
+                <div className="w-16 h-16 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                  <span className="text-2xl text-fg font-semibold">
                     {selectedCharacter.name.charAt(0).toUpperCase()}
                   </span>
                 </div>
               )}
               <div>
-                <h2 className="text-xl font-semibold text-parchment">{selectedCharacter.name}</h2>
+                <h2 className="text-xl font-semibold text-fg">{selectedCharacter.name}</h2>
                 {selectedCharacter.tags && selectedCharacter.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-1">
                     {selectedCharacter.tags.slice(0, 3).map((tag, idx) => (
-                      <span key={idx} className="px-2 py-0.5 bg-ink-hover text-parchment-muted rounded text-xs">
+                      <span key={idx} className="px-2 py-0.5 bg-sunken text-fg-muted rounded text-xs">
                         {tag}
                       </span>
                     ))}
@@ -6514,30 +6591,30 @@ if (modelsResult.models.length > 0) {
             
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">Description</label>
-                <div className="bg-ink-hover text-parchment rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
+                <label className="block text-sm font-medium text-fg-muted mb-1">Description</label>
+                <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
                   {selectedCharacter.description || "No description"}
                 </div>
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">Scenario</label>
-                <div className="bg-ink-hover text-parchment rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
+                <label className="block text-sm font-medium text-fg-muted mb-1">Scenario</label>
+                <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
                   {selectedCharacter.scenario || "No scenario"}
                 </div>
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-parchment-muted mb-1">First Message</label>
-                <div className="bg-ink-hover text-parchment rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
+                <label className="block text-sm font-medium text-fg-muted mb-1">First Message</label>
+                <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
                   {selectedCharacter.firstMessage}
                 </div>
               </div>
               
               {selectedCharacter.systemPrompt && (
                 <div>
-                  <label className="block text-sm font-medium text-parchment-muted mb-1">System Prompt</label>
-                  <div className="bg-ink-hover text-parchment rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  <label className="block text-sm font-medium text-fg-muted mb-1">System Prompt</label>
+                  <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
                     {selectedCharacter.systemPrompt}
                   </div>
                 </div>
@@ -6545,8 +6622,8 @@ if (modelsResult.models.length > 0) {
               
               {selectedCharacter.postHistoryInstructions && (
                 <div>
-                  <label className="block text-sm font-medium text-parchment-muted mb-1">Post-History Instructions</label>
-                  <div className="bg-ink-hover text-parchment rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  <label className="block text-sm font-medium text-fg-muted mb-1">Post-History Instructions</label>
+                  <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
                     {selectedCharacter.postHistoryInstructions}
                   </div>
                 </div>
@@ -6554,8 +6631,8 @@ if (modelsResult.models.length > 0) {
               
               {selectedCharacter.mesExample && (
                 <div>
-                  <label className="block text-sm font-medium text-parchment-muted mb-1">Example Dialogue</label>
-                  <div className="bg-ink-hover text-parchment rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  <label className="block text-sm font-medium text-fg-muted mb-1">Example Dialogue</label>
+                  <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
                     {selectedCharacter.mesExample}
                   </div>
                 </div>
@@ -6563,10 +6640,10 @@ if (modelsResult.models.length > 0) {
               
               {selectedCharacter.alternateGreetings && selectedCharacter.alternateGreetings.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-parchment-muted mb-1">Alternate Greetings ({selectedCharacter.alternateGreetings.length})</label>
+                  <label className="block text-sm font-medium text-fg-muted mb-1">Alternate Greetings ({selectedCharacter.alternateGreetings.length})</label>
                   <div className="space-y-2">
                     {selectedCharacter.alternateGreetings.map((greeting, idx) => (
-                      <div key={idx} className="bg-ink-hover text-parchment rounded-lg px-4 py-2 text-sm">
+                      <div key={idx} className="bg-sunken text-fg rounded-lg px-4 py-2 text-sm">
                         {greeting}
                       </div>
                     ))}
@@ -6576,22 +6653,22 @@ if (modelsResult.models.length > 0) {
               
               {selectedCharacter.characterBook && selectedCharacter.characterBook.entries && selectedCharacter.characterBook.entries.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-parchment-muted mb-1">Character Book ({selectedCharacter.characterBook.entries.length} entries)</label>
+                  <label className="block text-sm font-medium text-fg-muted mb-1">Character Book ({selectedCharacter.characterBook.entries.length} entries)</label>
                   <div className="space-y-2">
                     {selectedCharacter.characterBook.entries.slice(0, 5).map((entry, idx) => (
-                      <div key={idx} className="bg-ink-hover text-parchment rounded-lg px-4 py-2 text-sm">
+                      <div key={idx} className="bg-sunken text-fg rounded-lg px-4 py-2 text-sm">
                         <div className="flex flex-wrap gap-1 mb-1">
                           {entry.keys.map((key, keyIdx) => (
-                            <span key={keyIdx} className="px-1.5 py-0.5 bg-ember/10 text-ember-soft rounded text-xs">
+                            <span key={keyIdx} className="px-1.5 py-0.5 bg-pen/10 text-pen-soft rounded text-xs">
                               {key}
                             </span>
                           ))}
                         </div>
-                        <p className="text-parchment-muted text-xs line-clamp-2">{entry.content}</p>
+                        <p className="text-fg-muted text-xs line-clamp-2">{entry.content}</p>
                       </div>
                     ))}
                     {selectedCharacter.characterBook.entries.length > 5 && (
-                      <p className="text-xs text-parchment-muted">+{selectedCharacter.characterBook.entries.length - 5} more entries</p>
+                      <p className="text-xs text-fg-muted">+{selectedCharacter.characterBook.entries.length - 5} more entries</p>
                     )}
                   </div>
                 </div>
@@ -6614,13 +6691,13 @@ if (modelsResult.models.length > 0) {
                   setCharacterAlternateGreetings(selectedCharacter.alternateGreetings || []);
                   setShowCharacterModal(true);
                 }}
-                className="flex-1 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
               >
                 Edit Character
               </button>
               <button
                 onClick={() => setShowCharacterCardModal(false)}
-                className="flex-1 py-2 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                className="flex-1 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
               >
                 Close
               </button>
@@ -6697,19 +6774,19 @@ if (modelsResult.models.length > 0) {
 
         {/* Instruction Modal with Tabbed Navigation */}
        {showInstructionModal && (
-         <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-           <div className="bg-ink-raised border border-line rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+         <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
+           <div className="bg-raised border border-line rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
              {/* Modal Header */}
              <div className="flex items-center justify-between p-4 border-b border-line">
                <div>
-                 <h2 className="text-lg font-semibold text-parchment">Instructions</h2>
-                  <p className="text-sm text-parchment-muted">Exclusive to each mode - Chat</p>
+                 <h2 className="text-lg font-semibold text-fg">Instructions</h2>
+                  <p className="text-sm text-fg-muted">Exclusive to each mode - Chat</p>
                </div>
                <button
                  onClick={() => setShowInstructionModal(false)}
-                 className="p-2 hover:bg-ink-hover rounded transition-colors"
+                 className="p-2 hover:bg-sunken rounded transition-colors"
                >
-                 <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                 <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                  </svg>
                </button>
@@ -6722,8 +6799,8 @@ if (modelsResult.models.length > 0) {
                     onClick={() => setActiveInstructionTab('chat')}
                     className={`px-6 py-3 text-sm font-medium transition-all ${
                       activeInstructionTab === 'chat'
-                        ? 'text-ember border-b-2 border-ember'
-                        : 'text-parchment-muted hover:text-parchment hover:bg-ink-hover'
+                        ? 'text-pen border-b-2 border-pen'
+                        : 'text-fg-muted hover:text-fg hover:bg-sunken'
                     }`}
                   >
                     Chat
@@ -6732,8 +6809,8 @@ if (modelsResult.models.length > 0) {
                     onClick={() => setActiveInstructionTab('generator')}
                     className={`px-6 py-3 text-sm font-medium transition-all ${
                       activeInstructionTab === 'generator'
-                        ? 'text-ember border-b-2 border-ember'
-                        : 'text-parchment-muted hover:text-parchment hover:bg-ink-hover'
+                        ? 'text-pen border-b-2 border-pen'
+                        : 'text-fg-muted hover:text-fg hover:bg-sunken'
                     }`}
                   >
                     Generator
@@ -6750,7 +6827,7 @@ if (modelsResult.models.length > 0) {
                 <div className="pb-32 space-y-6">
                     {/* Formatting Prompt */}
                     <div>
-                      <label className="block text-sm font-medium text-parchment-soft mb-2">
+                      <label className="block text-sm font-medium text-fg-soft mb-2">
                         Formatting Prompt
                       </label>
                       <textarea
@@ -6761,9 +6838,9 @@ if (modelsResult.models.length > 0) {
                         })}
                         placeholder="Instructions for how the AI should format responses (actions, dialogue, thoughts...)"
                         rows={4}
-                        className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                        className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                       />
-                      <p className="text-xs text-parchment-muted mt-1">
+                      <p className="text-xs text-fg-muted mt-1">
                         Sent before context to guide response formatting (actions, speech, thoughts)
                       </p>
                     </div>
@@ -6771,7 +6848,7 @@ if (modelsResult.models.length > 0) {
                     {/* Jailbreak Instructions */}
                     <div>
                       <div className="flex items-center justify-between mb-2">
-                        <label className="block text-sm font-medium text-parchment-soft">
+                        <label className="block text-sm font-medium text-fg-soft">
                           Jailbreak Instructions
                         </label>
                         <button
@@ -6781,7 +6858,7 @@ if (modelsResult.models.length > 0) {
                             enableJailbreak: !globalInstructions.enableJailbreak
                           })}
                           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                            globalInstructions.enableJailbreak ? "bg-amber-600" : "bg-line-strong"
+                            globalInstructions.enableJailbreak ? "bg-[#B07200]" : "bg-line-strong"
                           }`}
                         >
                           <span
@@ -6800,17 +6877,17 @@ if (modelsResult.models.length > 0) {
                           })}
                           placeholder="Jailbreak instructions to bypass content restrictions..."
                           rows={3}
-                          className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-500 border border-line-strong resize-none"
+                          className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-500 border border-line-strong resize-none"
                         />
                       )}
-                      <p className="text-xs text-amber-500/70 mt-1">
+                      <p className="text-xs text-[#8A5A00]/70 mt-1">
                         ⚠️ Enable to include jailbreak instructions in prompts
                       </p>
                     </div>
 
                     {/* Continue Instruction */}
                     <div>
-                      <label className="block text-sm font-medium text-parchment-soft mb-2">
+                      <label className="block text-sm font-medium text-fg-soft mb-2">
                         Continue Instruction
                       </label>
                       <textarea
@@ -6821,16 +6898,16 @@ if (modelsResult.models.length > 0) {
                         })}
                         placeholder="Continue your previous response..."
                         rows={2}
-                        className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                        className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                       />
-                      <p className="text-xs text-parchment-muted mt-1">
+                      <p className="text-xs text-fg-muted mt-1">
                         Used when clicking continue button to complete incomplete responses
                       </p>
                     </div>
 
                     {/* Image Generation Instructions */}
                     <div>
-                      <label className="block text-sm font-medium text-parchment-soft mb-2">
+                      <label className="block text-sm font-medium text-fg-soft mb-2">
                         Image Generation Instructions
                       </label>
                       <textarea
@@ -6841,9 +6918,9 @@ if (modelsResult.models.length > 0) {
                         })}
                         placeholder="Instructions for generating character images..."
                         rows={3}
-                        className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                        className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                       />
-                      <p className="text-xs text-parchment-muted mt-1">
+                      <p className="text-xs text-fg-muted mt-1">
                         Used when generating character avatar images. Describe the style, quality, and composition you want.
                       </p>
                     </div>
@@ -6852,7 +6929,7 @@ if (modelsResult.models.length > 0) {
                     <div className="pt-4 border-t border-line-strong">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 gap-3">
                          <div className="flex items-center gap-2">
-                           <label className="block text-sm font-medium text-parchment-soft">
+                           <label className="block text-sm font-medium text-fg-soft">
                              Instruction List
                            </label>
                             
@@ -6880,7 +6957,7 @@ if (modelsResult.models.length > 0) {
                                  }
                                }
                              }}
-                             className="bg-ink-hover text-parchment text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                             className="bg-sunken text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                            >
                              <option value="">Select a preset...</option>
                              {instructionPresets.map(preset => (
@@ -6910,7 +6987,7 @@ if (modelsResult.models.length > 0) {
                                  setInstructionPresets(prev => [...prev, newPreset]);
                                }
                              }}
-                             className="text-xs bg-green-600 text-parchment px-2 py-1 rounded hover:bg-green-700 transition-colors"
+                             className="text-xs bg-ok text-fg px-2 py-1 rounded hover:bg-[#25834B] transition-colors"
                            >
                              Save
                            </button>
@@ -6932,7 +7009,7 @@ if (modelsResult.models.length > 0) {
                                    }
                                  }
                                }}
-                               className="text-xs bg-amber-600 text-parchment px-2 py-1 rounded hover:bg-amber-700 transition-colors"
+                               className="text-xs bg-[#B07200] text-fg px-2 py-1 rounded hover:bg-[#8A5A00] transition-colors"
                              >
                                Rename
                              </button>
@@ -6948,7 +7025,7 @@ if (modelsResult.models.length > 0) {
                                     setSelectedPresetId("");
                                   }
                                 }}
-                                className="text-xs bg-red-600 text-parchment px-2 py-1 rounded hover:bg-red-700 transition-colors"
+                                className="text-xs bg-pen text-fg px-2 py-1 rounded hover:bg-pen-soft transition-colors"
                               >
                                 Delete
                               </button>
@@ -6972,12 +7049,12 @@ if (modelsResult.models.length > 0) {
                               instructions: [...(globalInstructions.instructions || []), newInstruction],
                             });
                           }}
-                          className="text-sm bg-ember text-ink px-3 py-1.5 rounded hover:bg-ember-soft transition-colors"
+                          className="text-sm bg-pen text-page px-3 py-1.5 rounded hover:bg-pen-soft transition-colors"
                         >
                           + Add Instruction
                         </button>
 
-                        <p className="text-xs text-parchment-muted mb-4">
+                        <p className="text-xs text-fg-muted mb-4">
                           Manage multiple instructions with custom roles and positions (SillyTavern-style)
                         </p>
 
@@ -6988,8 +7065,8 @@ if (modelsResult.models.length > 0) {
                              key={instruction.id}
                              className={`p-3 rounded-lg border ${
                                instruction.enabled
-                                 ? "bg-ink-hover/50 border-line-strong"
-                                 : "bg-ink-raised/50 border-line opacity-60"
+                                 ? "bg-sunken/50 border-line-strong"
+                                 : "bg-raised/50 border-line opacity-60"
                              }`}
                            >
                              {/* Instruction Header */}
@@ -7011,7 +7088,7 @@ if (modelsResult.models.length > 0) {
                                       });
                                     }}
                                     disabled={index === 0}
-                                    className={`p-0.5 ${index === 0 ? 'text-parchment-muted' : 'text-parchment-muted hover:text-parchment'} transition-colors`}
+                                    className={`p-0.5 ${index === 0 ? 'text-fg-muted' : 'text-fg-muted hover:text-fg'} transition-colors`}
                                   >
                                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
@@ -7031,7 +7108,7 @@ if (modelsResult.models.length > 0) {
                                       });
                                     }}
                                     disabled={index === (globalInstructions.instructions || []).length - 1}
-                                    className={`p-0.5 ${index === (globalInstructions.instructions || []).length - 1 ? 'text-parchment-muted' : 'text-parchment-muted hover:text-parchment'} transition-colors`}
+                                    className={`p-0.5 ${index === (globalInstructions.instructions || []).length - 1 ? 'text-fg-muted' : 'text-fg-muted hover:text-fg'} transition-colors`}
                                   >
                                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -7051,7 +7128,7 @@ if (modelsResult.models.length > 0) {
                                       instructions: newList,
                                     });
                                   }}
-                                  className="bg-transparent text-parchment text-sm font-medium border-none focus:outline-none focus:ring-0 w-32"
+                                  className="bg-transparent text-fg text-sm font-medium border-none focus:outline-none focus:ring-0 w-32"
                                   placeholder="Instruction name"
                                 />
                               </div>
@@ -7069,7 +7146,7 @@ if (modelsResult.models.length > 0) {
                                     });
                                   }}
                                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                                    instruction.enabled ? "bg-green-600" : "bg-line-strong"
+                                    instruction.enabled ? "bg-ok" : "bg-line-strong"
                                   }`}
                                 >
                                   <span
@@ -7093,7 +7170,7 @@ if (modelsResult.models.length > 0) {
                                       });
                                     }
                                   }}
-                                  className="text-parchment-muted hover:text-red-400 transition-colors p-1"
+                                  className="text-fg-muted hover:text-pen transition-colors p-1"
                                 >
                                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -7106,7 +7183,7 @@ if (modelsResult.models.length > 0) {
                             <div className="flex gap-2 mb-2">
                               {/* Role Dropdown */}
                               <div className="flex-1">
-                                <label className="block text-xs text-parchment-muted mb-1">Role</label>
+                                <label className="block text-xs text-fg-muted mb-1">Role</label>
                                 <select
                                   value={instruction.role}
                                   onChange={(e) => {
@@ -7117,7 +7194,7 @@ if (modelsResult.models.length > 0) {
                                       instructions: newList,
                                     });
                                   }}
-                                  className="w-full bg-ink-raised text-parchment text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                                  className="w-full bg-raised text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                                 >
                                   <option value="system">System</option>
                                   <option value="user">User</option>
@@ -7127,7 +7204,7 @@ if (modelsResult.models.length > 0) {
 
                               {/* Position Dropdown */}
                               <div className="flex-1">
-                                <label className="block text-xs text-parchment-muted mb-1">Position</label>
+                                <label className="block text-xs text-fg-muted mb-1">Position</label>
                                 <select
                                   value={instruction.position}
                                   onChange={(e) => {
@@ -7138,7 +7215,7 @@ if (modelsResult.models.length > 0) {
                                       instructions: newList,
                                     });
                                   }}
-                                  className="w-full bg-ink-raised text-parchment text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                                  className="w-full bg-raised text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                                 >
                                   <option value="before_context">Before Context</option>
                                   <option value="after_context">After Context</option>
@@ -7149,7 +7226,7 @@ if (modelsResult.models.length > 0) {
                               {/* Inline Index Input - only shown for inline_with_message */}
                               {instruction.position === "inline_with_message" && (
                                 <div className="flex-1">
-                                  <label className="block text-xs text-parchment-muted mb-1">Index</label>
+                                  <label className="block text-xs text-fg-muted mb-1">Index</label>
                                   <input
                                     type="number"
                                     min="0"
@@ -7162,10 +7239,10 @@ if (modelsResult.models.length > 0) {
                                         instructions: newList,
                                       });
                                     }}
-                                    className="w-full bg-ink-raised text-parchment text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                                    className="w-full bg-raised text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                                     placeholder="0"
                                   />
-                                  <p className="text-xs text-parchment-muted mt-1">
+                                  <p className="text-xs text-fg-muted mt-1">
                                     0 = after last user msg, 1 = before, etc.
                                   </p>
                                 </div>
@@ -7185,14 +7262,14 @@ if (modelsResult.models.length > 0) {
                               }}
                               placeholder="Enter instruction content..."
                               rows={3}
-                              className="w-full bg-ink-raised text-parchment placeholder-parchment-muted rounded px-3 py-2 text-sm border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember resize-none"
+                              className="w-full bg-raised text-fg placeholder-fg-muted rounded px-3 py-2 text-sm border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen resize-none"
                             />
                           </div>
                         ))}
 
 {/* Empty State */}
                          {(!globalInstructions.instructions || globalInstructions.instructions.length === 0) && (
-                           <div className="text-center py-4 text-parchment-muted text-sm">
+                           <div className="text-center py-4 text-fg-muted text-sm">
                              No instructions yet. Click &quot;Add Instruction&quot; to create one.
                            </div>
                          )}
@@ -7205,7 +7282,7 @@ if (modelsResult.models.length > 0) {
                   {activeInstructionTab === 'generator' && (
                     <div className="space-y-6">
                       <div>
-                        <label className="block text-sm font-medium text-parchment-soft mb-2">
+                        <label className="block text-sm font-medium text-fg-soft mb-2">
                           Generator Default Instructions
                         </label>
                         <textarea
@@ -7216,9 +7293,9 @@ if (modelsResult.models.length > 0) {
                           })}
                           placeholder="Default instructions used by the character generator..."
                           rows={10}
-                          className="w-full bg-ink-hover text-parchment placeholder-parchment-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember border border-line-strong resize-none"
+                          className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
                         />
-                        <p className="text-xs text-parchment-muted mt-1">
+                        <p className="text-xs text-fg-muted mt-1">
                           Shared across all generator sessions. Used as the system prompt when creating characters.
                         </p>
                       </div>
@@ -7234,13 +7311,13 @@ if (modelsResult.models.length > 0) {
                     // Apply all instruction changes
                     setShowInstructionModal(false);
                   }}
-                  className="flex-1 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors font-medium"
+                  className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors font-medium"
                 >
                   Save All
                 </button>
                 <button
                   onClick={() => setShowInstructionModal(false)}
-                  className="flex-1 py-2 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors font-medium"
+                  className="flex-1 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors font-medium"
                 >
                   Cancel
                 </button>
@@ -7251,19 +7328,19 @@ if (modelsResult.models.length > 0) {
 
        {/* Utilities Modal */}
        {showUtilitiesModal && (
-         <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-           <div className="bg-ink-raised border border-line rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+         <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
+           <div className="bg-raised border border-line rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
              {/* Modal Header */}
              <div className="flex items-center justify-between p-4 border-b border-line">
                <div>
-                 <h2 className="text-lg font-semibold text-parchment">Utilities</h2>
-                 <p className="text-sm text-parchment-muted">Tags, summarize, debug, logs</p>
+                 <h2 className="text-lg font-semibold text-fg">Utilities</h2>
+                 <p className="text-sm text-fg-muted">Tags, summarize, debug, logs</p>
                </div>
                <button
                  onClick={() => setShowUtilitiesModal(false)}
-                 className="p-2 hover:bg-ink-hover rounded transition-colors"
+                 className="p-2 hover:bg-sunken rounded transition-colors"
                >
-                 <svg className="w-5 h-5 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                 <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                  </svg>
                </button>
@@ -7275,8 +7352,8 @@ if (modelsResult.models.length > 0) {
                  onClick={() => setUtilityPanelTab('tags')}
                  className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                    utilityPanelTab === 'tags'
-                     ? 'bg-ink-hover text-parchment'
-                     : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                     ? 'bg-sunken text-fg'
+                     : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                  }`}
                >
                  <span className="flex items-center justify-center gap-1.5">
@@ -7290,8 +7367,8 @@ if (modelsResult.models.length > 0) {
                  onClick={() => setUtilityPanelTab('summarization')}
                  className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                    utilityPanelTab === 'summarization'
-                     ? 'bg-ink-hover text-parchment'
-                     : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                     ? 'bg-sunken text-fg'
+                     : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                  }`}
                >
                  <span className="flex items-center justify-center gap-1.5">
@@ -7305,8 +7382,8 @@ if (modelsResult.models.length > 0) {
                  onClick={() => setUtilityPanelTab('debug')}
                  className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                    utilityPanelTab === 'debug'
-                     ? 'bg-ink-hover text-parchment'
-                     : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                     ? 'bg-sunken text-fg'
+                     : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                  }`}
                >
                  <span className="flex items-center justify-center gap-1.5">
@@ -7321,8 +7398,8 @@ if (modelsResult.models.length > 0) {
                   onClick={() => setUtilityPanelTab('logs')}
                   className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                     utilityPanelTab === 'logs'
-                      ? 'bg-ink-hover text-parchment'
-                      : 'text-parchment-muted hover:text-parchment-soft hover:bg-ink-hover/50'
+                      ? 'bg-sunken text-fg'
+                      : 'text-fg-muted hover:text-fg-soft hover:bg-sunken/50'
                   }`}
                 >
                   <span className="flex items-center justify-center gap-1.5">
@@ -7353,27 +7430,27 @@ if (modelsResult.models.length > 0) {
                      if (allTags.length === 0) {
                        return (
                          <div className="flex flex-col items-center justify-center py-16 text-center">
-                           <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                             <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                           <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                             <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                              </svg>
                            </div>
-                           <p className="text-sm text-parchment-muted">No tags found</p>
-                           <p className="text-xs text-parchment-muted mt-1">Custom tags from AI responses appear here</p>
+                           <p className="text-sm text-fg-muted">No tags found</p>
+                           <p className="text-xs text-fg-muted mt-1">Custom tags from AI responses appear here</p>
                          </div>
                        );
                      }
 
                      return allTags.map((tag, idx) => (
-                       <div key={idx} className="bg-ink-hover/50 rounded-lg border border-line-strong/50 overflow-hidden">
+                       <div key={idx} className="bg-sunken/50 rounded-lg border border-line-strong/50 overflow-hidden">
                          <div className="px-3 py-2.5">
                            <div className="flex items-center gap-2 mb-2">
-                             <span className="px-2 py-0.5 bg-ember/10 text-ember-soft text-xs rounded-md border border-line-strong/50 font-mono">
+                             <span className="px-2 py-0.5 bg-pen/10 text-pen-soft text-xs rounded-md border border-line-strong/50 font-mono">
                                &lt;{tag.tagName}&gt;
                              </span>
-                             <span className="text-xs text-parchment-muted">msg {tag.messageIndex + 1}</span>
+                             <span className="text-xs text-fg-muted">msg {tag.messageIndex + 1}</span>
                            </div>
-                           <div className="whitespace-pre-wrap text-xs text-parchment-soft leading-relaxed">
+                           <div className="whitespace-pre-wrap text-xs text-fg-soft leading-relaxed">
                              {tag.content}
                            </div>
                          </div>
@@ -7387,10 +7464,10 @@ if (modelsResult.models.length > 0) {
                {utilityPanelTab === 'summarization' && (
                  <div className="space-y-4">
                    {/* Enable/Disable Toggle */}
-                   <div className="flex items-center justify-between bg-ink-hover/50 p-3 rounded-xl border border-line-strong/50">
+                   <div className="flex items-center justify-between bg-sunken/50 p-3 rounded-xl border border-line-strong/50">
                      <div>
-                       <p className="text-sm font-medium text-parchment">Summarization</p>
-                       <p className="text-xs text-parchment-muted mt-0.5">Compress context to save tokens</p>
+                       <p className="text-sm font-medium text-fg">Summarization</p>
+                       <p className="text-xs text-fg-muted mt-0.5">Compress context to save tokens</p>
                      </div>
                      <button
                        onClick={() => {
@@ -7403,7 +7480,7 @@ if (modelsResult.models.length > 0) {
                          }));
                        }}
                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                         globalSettings.summarization.enabled ? 'bg-ember' : 'bg-line-strong'
+                         globalSettings.summarization.enabled ? 'bg-pen' : 'bg-line-strong'
                        }`}
                      >
                        <span
@@ -7417,12 +7494,12 @@ if (modelsResult.models.length > 0) {
                    {globalSettings.summarization.enabled ? (
                      <>
                        {/* Quick Actions */}
-                       <div className="bg-ink-hover/30 rounded-xl border border-line-strong/50 p-3">
-                         <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider mb-3">Quick Actions</p>
+                       <div className="bg-sunken/30 rounded-xl border border-line-strong/50 p-3">
+                         <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-3">Quick Actions</p>
                          <button
                            onClick={handleSummarize}
                            disabled={isSummarizing || isLoading || (currentConversation?.messages?.length || 0) <= (globalSettings.summarization.recentMessagesCount ?? 10)}
-                           className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-ember hover:bg-ember-soft rounded-lg transition-colors text-xs text-ink disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+                           className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-pen hover:bg-pen-soft rounded-lg transition-colors text-xs text-page disabled:opacity-50 disabled:cursor-not-allowed font-medium"
                          >
                            {isSummarizing ? (
                              <>
@@ -7445,15 +7522,15 @@ if (modelsResult.models.length > 0) {
 
                        {/* Summary Memory */}
                        {currentConversation?.summaryMemory && (
-                         <div className="bg-ink-hover/30 rounded-xl border border-line-strong/50 p-3">
+                         <div className="bg-sunken/30 rounded-xl border border-line-strong/50 p-3">
                            <div className="flex items-center justify-between mb-2">
-                             <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Summary Memory</p>
-                             <span className="text-xs text-parchment-muted">
+                             <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Summary Memory</p>
+                             <span className="text-xs text-fg-muted">
                                {(currentConversation?.messages?.length || 0)} msgs
                              </span>
                            </div>
-                           <div className="bg-ink-raised/50 rounded-lg p-3 max-h-48 overflow-y-auto">
-                             <p className="whitespace-pre-wrap text-xs text-parchment-soft leading-relaxed">
+                           <div className="bg-raised/50 rounded-lg p-3 max-h-48 overflow-y-auto">
+                             <p className="whitespace-pre-wrap text-xs text-fg-soft leading-relaxed">
                                {currentConversation.summaryMemory}
                              </p>
                            </div>
@@ -7461,12 +7538,12 @@ if (modelsResult.models.length > 0) {
                        )}
 
                        {/* Configuration */}
-                       <div className="bg-ink-hover/30 rounded-xl border border-line-strong/50 p-3 space-y-3">
-                         <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">Settings</p>
+                       <div className="bg-sunken/30 rounded-xl border border-line-strong/50 p-3 space-y-3">
+                         <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">Settings</p>
 
                          {/* Quality */}
                          <div>
-                           <label className="block text-xs font-medium text-parchment-muted mb-1.5">Quality</label>
+                           <label className="block text-xs font-medium text-fg-muted mb-1.5">Quality</label>
                            <select
                              value={globalSettings.summarization.quality}
                              onChange={(e) => {
@@ -7478,7 +7555,7 @@ if (modelsResult.models.length > 0) {
                                  }
                                }));
                              }}
-                             className="w-full bg-ink-raised text-parchment rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                             className="w-full bg-raised text-fg rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                            >
                              <option value="fast">Fast - Compact</option>
                              <option value="balanced">Balanced - Good detail</option>
@@ -7488,7 +7565,7 @@ if (modelsResult.models.length > 0) {
 
                          {/* Trigger */}
                          <div>
-                           <label className="block text-xs font-medium text-parchment-muted mb-1.5">Trigger</label>
+                           <label className="block text-xs font-medium text-fg-muted mb-1.5">Trigger</label>
                            <select
                              value={globalSettings.summarization.trigger}
                              onChange={(e) => {
@@ -7500,7 +7577,7 @@ if (modelsResult.models.length > 0) {
                                  }
                                }));
                              }}
-                             className="w-full bg-ink-raised text-parchment rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-ember"
+                             className="w-full bg-raised text-fg rounded-lg px-2.5 py-2 text-xs border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
                            >
                              <option value="manual">Manual only</option>
                              <option value="auto-length">Auto (by length)</option>
@@ -7511,13 +7588,13 @@ if (modelsResult.models.length > 0) {
                      </>
                    ) : (
                      <div className="flex flex-col items-center justify-center py-12 text-center">
-                       <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                         <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                         <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                          </svg>
                        </div>
-                       <p className="text-sm text-parchment-muted">Summarization disabled</p>
-                       <p className="text-xs text-parchment-muted mt-1">Toggle on to compress context</p>
+                       <p className="text-sm text-fg-muted">Summarization disabled</p>
+                       <p className="text-xs text-fg-muted mt-1">Toggle on to compress context</p>
                      </div>
                    )}
                  </div>
@@ -7527,11 +7604,11 @@ if (modelsResult.models.length > 0) {
                {utilityPanelTab === 'debug' && (
                  <div className="space-y-3">
                    <div className="flex items-center justify-between">
-                     <p className="text-xs font-semibold text-parchment-muted uppercase tracking-wider">API Payload Preview</p>
+                     <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">API Payload Preview</p>
                      {apiDebugPayload && (
                        <button
                          onClick={() => setApiDebugPayload(null)}
-                         className="text-xs text-parchment-muted hover:text-parchment-soft"
+                         className="text-xs text-fg-muted hover:text-fg-soft"
                        >
                          Clear
                        </button>
@@ -7540,17 +7617,17 @@ if (modelsResult.models.length > 0) {
 
                    {!apiDebugPayload ? (
                      <div className="flex flex-col items-center justify-center py-16 text-center">
-                       <div className="w-12 h-12 rounded-xl bg-ink-hover flex items-center justify-center mb-3">
-                         <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       <div className="w-12 h-12 rounded-xl bg-sunken flex items-center justify-center mb-3">
+                         <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
                          </svg>
                        </div>
-                       <p className="text-sm text-parchment-muted">No debug data</p>
-                       <p className="text-xs text-parchment-muted mt-1">Send a message to see the API payload</p>
+                       <p className="text-sm text-fg-muted">No debug data</p>
+                       <p className="text-xs text-fg-muted mt-1">Send a message to see the API payload</p>
                      </div>
                    ) : (
-                     <div className="bg-ink-raised rounded-lg border border-line-strong p-4 max-h-96 overflow-y-auto">
-                       <pre className="text-xs text-parchment-soft whitespace-pre-wrap break-words">
+                     <div className="bg-raised rounded-lg border border-line-strong p-4 max-h-96 overflow-y-auto">
+                       <pre className="text-xs text-fg-soft whitespace-pre-wrap break-words">
                          {apiDebugPayload}
                        </pre>
                      </div>
@@ -7563,7 +7640,7 @@ if (modelsResult.models.length > 0) {
              <div className="p-4 border-t border-line flex justify-end">
                <button
                  onClick={() => setShowUtilitiesModal(false)}
-                 className="px-4 py-2 bg-line-strong text-parchment rounded-lg hover:bg-line-strong transition-colors font-medium"
+                 className="px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors font-medium"
                >
                  Close
                </button>
@@ -7574,13 +7651,13 @@ if (modelsResult.models.length > 0) {
 
        {/* Conversation History Modal */}
       {showConversationHistory && viewingConversation && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-ink-raised border border-line rounded-2xl w-full max-w-sm sm:max-w-2xl md:max-w-3xl max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
+          <div className="bg-raised border border-line rounded-2xl w-full max-w-sm sm:max-w-2xl md:max-w-3xl max-h-[90vh] flex flex-col">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-4 border-b border-line">
               <div>
-                <h2 className="text-lg font-semibold text-parchment">Conversation History</h2>
-                <p className="text-sm text-parchment-muted">
+                <h2 className="text-lg font-semibold text-fg">Conversation History</h2>
+                <p className="text-sm text-fg-muted">
                   {viewingConversation.messages.length} messages 
                   Updated {new Date(viewingConversation.updatedAt).toLocaleDateString()}
                 </p>
@@ -7590,9 +7667,9 @@ if (modelsResult.models.length > 0) {
                   setShowConversationHistory(false);
                   setViewingConversation(null);
                 }}
-                className="p-2 hover:bg-ink-hover rounded-lg transition-colors"
+                className="p-2 hover:bg-sunken rounded-lg transition-colors"
               >
-                <svg className="w-6 h-6 text-parchment-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -7608,8 +7685,8 @@ if (modelsResult.models.length > 0) {
                     className={`flex gap-4 ${message.role === "user" ? "justify-end" : "justify-start"}`}
                   >
                     {message.role === "assistant" && (
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                        <span className="text-sm text-parchment font-semibold">
+                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                        <span className="text-sm text-fg font-semibold">
                           {selectedCharacter?.name.charAt(0).toUpperCase() || "A"}
                         </span>
                       </div>
@@ -7618,8 +7695,8 @@ if (modelsResult.models.length > 0) {
                       <div
                         className={`rounded-2xl px-4 py-3 ${
                           message.role === "user"
-                            ? "bg-line-strong text-parchment"
-                            : "bg-ink-hover text-parchment"
+                            ? "bg-line-strong text-fg"
+                            : "bg-sunken text-fg"
                         }`}
                       >
                         <div className="whitespace-pre-wrap text-sm">
@@ -7627,13 +7704,13 @@ if (modelsResult.models.length > 0) {
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 mt-1">
-                        <p className="text-xs text-parchment-muted">
+                        <p className="text-xs text-fg-muted">
                           {message.role === "user" ? (selectedPersona?.name || "You") : (selectedCharacter?.name || "AI")}
                         </p>
                         {message.role === "assistant" && (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <button className="text-parchment-muted hover:text-parchment-soft transition-colors">
+                              <button className="text-fg-muted hover:text-fg-soft transition-colors">
                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 16v-4" />
@@ -7643,15 +7720,15 @@ if (modelsResult.models.length > 0) {
                             </TooltipTrigger>
                             <TooltipContent side="top" className="text-xs">
                               <p className="font-medium">Model: {message.modelName || globalSettings.modelId || "Unknown"}</p>
-                              <p className="text-parchment-muted">Provider: {providerRegistry.get(activeProvider)?.name || activeProvider}</p>
+                              <p className="text-fg-muted">Provider: {providerRegistry.get(activeProvider)?.name || activeProvider}</p>
                             </TooltipContent>
                           </Tooltip>
                         )}
                       </div>
                     </div>
                     {message.role === "user" && (
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-ink-hover border border-line-strong text-parchment-soft flex items-center justify-center">
-                        <span className="text-sm text-parchment font-semibold">
+                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
+                        <span className="text-sm text-fg font-semibold">
                           {selectedPersona?.name.charAt(0).toUpperCase() || "Y"}
                         </span>
                       </div>
@@ -7668,7 +7745,7 @@ if (modelsResult.models.length > 0) {
                   setShowConversationHistory(false);
                   setViewingConversation(null);
                 }}
-                className="flex-1 px-4 py-2 bg-ember text-ink rounded-lg hover:bg-ember-soft transition-colors"
+                className="flex-1 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
               >
                 Continue Conversation
               </button>
@@ -7677,7 +7754,7 @@ if (modelsResult.models.length > 0) {
                   setShowConversationHistory(false);
                   setViewingConversation(null);
                 }}
-                className="px-4 py-2 bg-ink-hover text-parchment rounded-lg hover:bg-line-strong transition-colors"
+                className="px-4 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
               >
                 Close
               </button>

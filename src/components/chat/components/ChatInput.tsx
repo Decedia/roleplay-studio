@@ -94,7 +94,7 @@ export function ChatInput({
                   onCancel();
                 }}
                 size="icon"
-                className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg transition-all shadow-lg bg-red-600 hover:bg-red-700"
+                className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg transition-all shadow-lg bg-pen hover:bg-pen-soft"
                 title="Cancel"
               >
                 <X className="w-5 h-5" />
