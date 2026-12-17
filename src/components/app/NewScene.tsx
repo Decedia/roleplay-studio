@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import type { Character, Persona } from "@/lib/types";
 import { ScriptText } from "@/components/chat/components/ScriptText";
 import { Avatar } from "./Avatar";
+import { Sheet } from "./Sheet";
+import { PersonaForm } from "./PersonasPage";
 
 interface NewSceneProps {
   characters: Character[];
@@ -12,7 +14,8 @@ interface NewSceneProps {
   initialPersonaId?: string;
   onBack: () => void;
   onStart: (character: Character, persona: Persona, opening: string) => void;
-  onNewPersona: () => void;
+  /** Adds a persona and returns it, so it can be picked right away. */
+  onCreatePersona: (name: string, description: string) => Persona;
   onNewCharacter: () => void;
   /** Turns {{char}}/{{user}} into names. */
   fillNames: (text: string, persona: Persona | null, character: Character) => string;
@@ -27,10 +30,11 @@ function tagline(character: Character): string {
 
 const CHECK = <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m5 12 5 5 9-10" /></svg>;
 
-export function NewScene({ characters, personas, initialCharacterId, initialPersonaId, onBack, onStart, onNewPersona, onNewCharacter, fillNames }: NewSceneProps) {
+export function NewScene({ characters, personas, initialCharacterId, initialPersonaId, onBack, onStart, onCreatePersona, onNewCharacter, fillNames }: NewSceneProps) {
   const [characterId, setCharacterId] = useState(initialCharacterId ?? (characters.length === 1 ? characters[0].id : undefined));
   const [personaId, setPersonaId] = useState(initialPersonaId ?? personas[0]?.id);
   const [openingIndex, setOpeningIndex] = useState(0);
+  const [addingPersona, setAddingPersona] = useState(false);
   const openingsRef = useRef<HTMLDivElement>(null);
 
   const character = characters.find((c) => c.id === characterId) ?? null;
@@ -119,7 +123,7 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
               </button>
             );
           })}
-          <button onClick={onNewPersona} className="h-12 px-4 rounded-full border border-line-strong bg-raised text-[15px] font-medium text-fg hover:bg-sunken">
+          <button onClick={() => setAddingPersona(true)} className="h-12 px-4 rounded-full border border-line-strong bg-raised text-[15px] font-medium text-fg hover:bg-sunken">
             + New
           </button>
         </div>
@@ -162,6 +166,21 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
             </div>
           )}
         </section>
+      )}
+
+      {addingPersona && (
+        <Sheet label="New persona" onClose={() => setAddingPersona(false)}>
+          <h3 className="m-0 mb-3 font-story text-[22px] font-medium text-fg">Who do you play?</h3>
+          <PersonaForm
+            autoFocus
+            submitLabel="Add and pick"
+            onSubmit={(name, description) => {
+              setPersonaId(onCreatePersona(name, description).id);
+              setAddingPersona(false);
+            }}
+            onCancel={() => setAddingPersona(false)}
+          />
+        </Sheet>
       )}
 
       <div className="fixed lg:static bottom-0 left-0 right-0 z-50 px-5 lg:px-0 py-3 lg:py-0 bg-page lg:bg-transparent border-t border-line lg:border-0">

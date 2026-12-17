@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/app/Avatar";
 import { Card } from "@/components/ui/card";
 import { Save, X, ChevronDown, ChevronUp, MessageSquare, BookOpen, Tags, FileText, Sparkles } from "lucide-react";
 
@@ -61,15 +61,13 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
   const hasAdvanced = !!(data.system_prompt || data.systemPrompt || data.post_history_instructions || data.postHistoryInstructions || data.creator_notes || data.creatorNotes || data.mes_example || data.mesExample);
 
   return (
-    <Card className="bg-raised border border-line rounded-2xl overflow-hidden shadow-xl">
+    <Card className="bg-raised border border-line rounded-2xl overflow-hidden font-sans">
       {/* Hero header */}
       <div className="relative bg-raised border-b border-line p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <div className="flex-shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center shadow-lg ">
-            <span className="text-2xl sm:text-3xl text-fg font-bold">{getInitials(data.name)}</span>
-          </div>
+          <Avatar name={data.name || "?"} size={64} />
           <div className="flex-1 min-w-0 pt-1">
-            <h3 className="text-xl sm:text-2xl font-bold text-fg tracking-tight">{data.name || "Unnamed Character"}</h3>
+            <h3 className="m-0 font-story text-[24px] font-medium text-fg">{data.name || "Unnamed Character"}</h3>
             {hasTags && (
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {data.tags!.slice(0, 6).map((tag, idx) => (
@@ -195,13 +193,10 @@ export function CharacterCardPreview({ data, onSave, onCopyJson }: CharacterCard
       {/* Actions footer */}
       <div className="bg-raised/80 border-t border-line px-5 py-3.5 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            onClick={() => onSave?.(data)}
-            className="flex items-center gap-2 bg-pen hover:bg-pen-soft text-page shadow-lg"
-          >
-            <Save className="w-4 h-4" />
-            Save Character
-          </Button>
+          <button onClick={() => onSave?.(data)} className="btn-pen h-11 px-5 text-[15px]">
+            <Save className="w-4 h-4" aria-hidden="true" />
+            Review and save to cast
+          </button>
         </div>
       </div>
     </Card>
