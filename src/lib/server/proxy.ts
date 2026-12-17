@@ -95,7 +95,10 @@ export async function proxyUpstream(request: NextRequest, options: ProxyOptions)
 
   if (!response.ok) {
     request.signal.removeEventListener("abort", onClientAbort);
-    return jsonError(await readUpstreamError(response), response.status);
+    const error = await readUpstreamError(response);
+    // Keep the wait a busy service asks for, so the app can retry in time.
+    const retryAfter = response.headers.get("retry-after");
+    return NextResponse.json({ error }, { status: response.status, headers: retryAfter ? { "Retry-After": retryAfter } : undefined });
   }
 
   if (stream) {

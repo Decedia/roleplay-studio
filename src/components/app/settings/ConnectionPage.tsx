@@ -2,6 +2,7 @@
 
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { AVAILABLE_PROVIDERS, DEFAULT_KOBOLD_HORDE_MODEL, type FetchedModel } from "@/lib/providers";
+import { ollamaBaseUrl } from "@/lib/providers/openai-compatible";
 import type { ConnectionStatus, GlobalSettings, LLMProviderType, ProviderConfig, ProviderProfile, VertexLocation, VertexMode } from "@/lib/types";
 import { limitsForModel } from "@/lib/token-limits";
 import { Sheet } from "@/components/app/Sheet";
@@ -32,11 +33,11 @@ const KEY_LINKS: Partial<Record<LLMProviderType, { href: string; label: string }
 };
 
 const OLLAMA_PRESETS = [
-  { label: "Ollama on this computer", value: "http://localhost:11434/api/chat" },
-  { label: "LM Studio", value: "http://localhost:1234/v1/chat/completions" },
-  { label: "Jan", value: "http://localhost:1337/v1/chat/completions" },
-  { label: "KoboldCpp", value: "http://localhost:5001/api/v1/generate" },
-  { label: "Text Generation WebUI", value: "http://localhost:5000/api/v1/chat" },
+  { label: "Ollama on this computer", value: "http://localhost:11434/v1" },
+  { label: "LM Studio", value: "http://localhost:1234/v1" },
+  { label: "Jan", value: "http://localhost:1337/v1" },
+  { label: "KoboldCpp", value: "http://localhost:5001/v1" },
+  { label: "Text Generation WebUI", value: "http://localhost:5000/v1" },
 ];
 
 const VERTEX_LOCATIONS: { id: VertexLocation; label: string }[] = [
@@ -162,7 +163,7 @@ export function ConnectionPage(props: ConnectionPageProps) {
           <>
             <Field label="Program">
               <select
-                value={OLLAMA_PRESETS.some((p) => p.value === profile?.baseUrl) ? profile?.baseUrl : ""}
+                value={OLLAMA_PRESETS.find((p) => p.value === ollamaBaseUrl(profile?.baseUrl))?.value ?? ""}
                 onChange={(e) => e.target.value && updateProfile({ baseUrl: e.target.value, lastUsedPreset: e.target.value })}
                 className={inputClass}
               >
@@ -171,7 +172,7 @@ export function ConnectionPage(props: ConnectionPageProps) {
               </select>
             </Field>
             <Field label="Address" hint="Addresses on this computer are called straight from your browser. Start Ollama with OLLAMA_ORIGINS set to this website.">
-              <input value={profile?.baseUrl ?? ""} onChange={(e) => updateProfile({ baseUrl: e.target.value, lastUsedPreset: "" })} placeholder="http://localhost:11434/api/chat" className={inputClass} />
+              <input value={profile?.baseUrl ?? ""} onChange={(e) => updateProfile({ baseUrl: e.target.value, lastUsedPreset: "" })} placeholder="http://localhost:11434/v1" className={inputClass} />
             </Field>
           </>
         );

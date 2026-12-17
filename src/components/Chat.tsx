@@ -2394,6 +2394,7 @@ if (modelsResult.models.length > 0) {
         thinkingLevel: globalSettings.thinkingLevel,
         thinkingBudget: globalSettings.thinkingBudget,
         abortController: abortControllerRef.current ?? undefined,
+        onStatus: setStreamStatus,
       };
 
       captureDebugPayload(

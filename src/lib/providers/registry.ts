@@ -8,9 +8,8 @@ import {
   StreamCallback,
   TestConnectionResult,
   FetchedModel,
-  ThinkingLevel,
-  ThinkingBudget,
 } from "../types";
+import type { ChatOptions } from "./request";
 
 export interface ProviderDefinition {
   id: LLMProviderType;
@@ -26,32 +25,12 @@ export interface ProviderDefinition {
   chat: (
     messages: Message[],
     config: ProviderConfig,
-    options: {
-      temperature: number;
-      maxTokens: number;
-      topP: number;
-      topK: number;
-      systemPrompt?: string;
-      enableThinking?: boolean;
-      thinkingLevel?: ThinkingLevel;
-      thinkingBudget?: ThinkingBudget;
-      abortController?: AbortController;
-    }
+    options: ChatOptions
   ) => Promise<ChatResponse>;
   stream: (
     messages: Message[],
     config: ProviderConfig,
-    options: {
-      temperature: number;
-      maxTokens: number;
-      topP: number;
-      topK: number;
-      systemPrompt?: string;
-      enableThinking?: boolean;
-      thinkingLevel?: ThinkingLevel;
-      thinkingBudget?: ThinkingBudget;
-      abortController?: AbortController;
-    },
+    options: ChatOptions,
     onChunk: StreamCallback
   ) => Promise<void>;
   connectionTest: (config: ProviderConfig) => Promise<TestConnectionResult>;
