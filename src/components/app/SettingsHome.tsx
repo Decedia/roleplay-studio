@@ -32,7 +32,7 @@ export function SettingsHome({ sections }: { sections: SettingsSection[] }) {
                 <span className="w-9 h-9 rounded-xl bg-sunken text-fg-soft flex items-center justify-center flex-shrink-0" aria-hidden="true">
                   <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">{row.icon}</svg>
                 </span>
-                <span className="flex-1 min-w-0 text-[16px] font-medium text-fg">{row.label}</span>
+                <span className="flex-1 min-w-0 text-[16px] font-medium text-fg whitespace-nowrap">{row.label}</span>
                 {row.value && <span className="text-[14px] text-fg-muted truncate max-w-[45%]">{row.value}</span>}
                 <svg className="w-4 h-4 text-fg-muted flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
               </button>
