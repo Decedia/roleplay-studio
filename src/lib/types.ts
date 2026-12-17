@@ -203,8 +203,6 @@ export interface ProviderConfig {
 export type ThinkingLevel = "LOW" | "MEDIUM" | "HIGH";
 export type ThinkingBudget = "NONE" | "LOW" | "MEDIUM" | "HIGH";
 
-// Instruction injection position for system prompts
-export type InstructionInjectionPosition = "start" | "before-last" | "custom-index";
 
 // Global settings
 
@@ -300,29 +298,24 @@ export interface GlobalSettings {
   thinkingLevel: "LOW" | "MEDIUM" | "HIGH"; // Thinking level for Gemini models
   thinkingBudget: "NONE" | "LOW" | "MEDIUM" | "HIGH"; // Thinking budget for Gemini 2.5 models
   useCustomSize: boolean; // Enable custom context/output sizes
+  /** Reply cap when sizes are automatic (default medium). */
+  replyLength?: "short" | "medium" | "long";
+  /** Memory window in tokens when sizes are automatic; empty means the model's whole window. */
+  memoryWindow?: number;
   enableStreaming: boolean; // Enable/disable streaming for all AI responses
   dingWhenUnfocused: boolean; // Play notification sound when AI finishes and window is unfocused
   summarization: SummarizationSettings; // Summarization configuration
-  instructionInjectionPosition: "start" | "before-last" | "custom-index";
-  instructionCustomInjectionIndex: number;
 }
 
 export interface GlobalInstructions {
-  // Basic instructions
-  customInstructions: string;
-  // Advanced instructions
-  systemPrompt?: string;
-  postHistoryInstructions?: string;
-  jailbreakInstructions?: string;
-  enableJailbreak: boolean;
   // Continue instruction for incomplete responses
   continueInstruction?: string;
   // Image generation instructions for character avatars
   imageGenerationInstructions?: string;
-  // Formatting prompt - sent before context for formatting instructions
-  formattingPrompt?: string;
-  // Instruction list (SillyTavern-style)
+  // Parts of the active story style; what every chat request sends
   instructions: Instruction[];
+  /** Story style (instruction preset) whose parts are in `instructions`; null when none is picked. */
+  activeStyleId?: string | null;
   // Character generator default instructions
   generatorDefaultInstructions?: string;
 }
@@ -332,6 +325,8 @@ export interface AutoExportSettings {
   intervalMinutes: number;
   /** Backups leave API keys out unless the user turns this on. */
   includeKeys?: boolean;
+  /** When the last backup file was saved, by hand or automatically. */
+  lastExportedAt?: number;
 }
 
 export interface ConnectionStatus {
