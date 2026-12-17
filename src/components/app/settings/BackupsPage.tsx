@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { AutoExportSettings } from "@/lib/types";
+import type { AutoExportSettings, Conversation } from "@/lib/types";
+import { RestorePoints } from "./RestorePoints";
 import { Sheet } from "@/components/app/Sheet";
 import { Card, Field, Row, SectionLabel, SettingsPage, SwitchRow, inputClass } from "./ui";
 
@@ -34,10 +35,13 @@ interface BackupsPageProps {
   onExport: () => void;
   onImport: (file: File) => void;
   onDeleteAll: () => void;
+  storyIds: Set<string>;
+  characterIds: Set<string>;
+  onRestoreStory: (conversation: Conversation) => void;
 }
 
 /** Backups: save and restore a file, automatic backups, and what this device stores. */
-export function BackupsPage({ onBack, autoExport, setAutoExport, counts, storage, onExport, onImport, onDeleteAll }: BackupsPageProps) {
+export function BackupsPage({ onBack, autoExport, setAutoExport, counts, storage, onExport, onImport, onDeleteAll, storyIds, characterIds, onRestoreStory }: BackupsPageProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState("");
@@ -94,6 +98,8 @@ export function BackupsPage({ onBack, autoExport, setAutoExport, counts, storage
         />
       </Card>
 
+      <RestorePoints storyIds={storyIds} characterIds={characterIds} onRestoreStory={onRestoreStory} />
+
       <SectionLabel>Storage on this device</SectionLabel>
       <Card className="p-4 flex flex-col gap-3">
         <div className="h-2.5 rounded-full bg-sunken overflow-hidden flex" aria-hidden="true">
@@ -115,7 +121,7 @@ export function BackupsPage({ onBack, autoExport, setAutoExport, counts, storage
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (typed.trim().toLowerCase() === "delete") onDeleteAll(); }}>
             <h2 className="m-0 font-story text-[22px] font-medium text-fg">Delete everything?</h2>
             <p className="m-0 text-[14px] leading-relaxed text-fg-soft">
-              This removes every story, character, persona, style, key and setting from this browser. It can&apos;t be undone. Save a backup first if you might want them back.
+              This removes every story, character, persona, style, key, setting and restore point from this browser. It can&apos;t be undone. Save a backup first if you might want them back.
             </p>
             <Field label='Type "delete" to confirm'>
               <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className={inputClass} />
