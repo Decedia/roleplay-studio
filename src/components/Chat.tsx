@@ -35,6 +35,7 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 
 // Import from modular chat structure
 import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
+import { Sheet } from "@/components/app/Sheet";
 import { TopBar, BottomBar, ModelChip, type MainTab } from "@/components/app/AppNav";
 import { StoriesHome } from "@/components/app/StoriesHome";
 import { NewScene } from "@/components/app/NewScene";
@@ -1338,7 +1339,8 @@ export default function Chat() {
   
   // Undo state for deleted items
   const [deletedItem, setDeletedItem] = useState<{
-    type: "persona" | "character" | "conversation";
+    /** "rewind": item is the whole story as it was before "Go back to here". */
+    type: "persona" | "character" | "conversation" | "rewind";
     item: Persona | Character | Conversation;
     /** Chats deleted along with a persona or character, restored by Undo. */
     conversations?: Conversation[];
@@ -1353,6 +1355,8 @@ export default function Chat() {
   const [editingMessageIndex, setEditingMessageIndex] = useState<number | null>(null);
   const [editingMessageContent, setEditingMessageContent] = useState<string>("");
   const [showMessageMenu, setShowMessageMenu] = useState<number | null>(null);
+  // Text of the "Rewrite with a note" box; null while it is closed.
+  const [rewriteNote, setRewriteNote] = useState<string | null>(null);
 
   // VN segment editing state
   
@@ -2294,6 +2298,10 @@ if (modelsResult.models.length > 0) {
       setCharacters(prev => [...prev, deletedItem.item as Character]);
     } else if (deletedItem.type === "conversation") {
       setConversations(prev => [...prev, deletedItem.item as Conversation]);
+    } else if (deletedItem.type === "rewind") {
+      const before = deletedItem.item as Conversation;
+      setConversations(prev => prev.map(c => (c.id === before.id ? before : c)));
+      setCurrentConversation(prev => (prev?.id === before.id ? before : prev));
     }
     if (deletedItem.conversations?.length) {
       setConversations(prev => [...prev, ...deletedItem.conversations!]);
@@ -2762,7 +2770,8 @@ if (modelsResult.models.length > 0) {
   };
 
   // Retry the last message (resend to AI)
-  const handleRetry = async (addAlternative: boolean = false) => {
+  /** note: a one-time direction for this new take ("Rewrite with a note"); never saved. */
+  const handleRetry = async (addAlternative: boolean = false, note?: string) => {
     if (isLoading || !currentConversation || !selectedPersona || !selectedCharacter) return;
     
     const messages = currentConversation.messages;
@@ -2774,7 +2783,10 @@ if (modelsResult.models.length > 0) {
       // The request must not see the reply it is an alternative to.
       const lastMsg = messages[messages.length - 1];
       if (lastMsg?.role !== "assistant") return;
-      await requestReply(messages.slice(0, -1), (reply) => {
+      const history: Message[] = note?.trim()
+        ? [...messages.slice(0, -1), { role: "user", content: `[Direction for your next reply: ${note.trim()}]`, isContinue: true }]
+        : messages.slice(0, -1);
+      await requestReply(history, (reply) => {
         const existingAlternatives = lastMsg.alternatives && lastMsg.alternatives.length > 0
           ? lastMsg.alternatives
           : [lastMsg.content];
@@ -2836,6 +2848,41 @@ if (modelsResult.models.length > 0) {
       };
       updateConversationMessages(updated);
     });
+  };
+
+  /** Removes every line after `index`. Undo brings them back. */
+  const handleRewind = (index: number) => {
+    if (!currentConversation || isLoading) return;
+    const before = currentConversation;
+    if (index >= before.messages.length - 1) return;
+    updateConversationMessages(before.messages.slice(0, index + 1));
+    offerUndo({ type: "rewind", item: before, timestamp: Date.now() });
+  };
+
+  /** Copies the story up to `index` into a new story and opens it; the original stays as it is. */
+  const handleBranch = (index: number) => {
+    if (!currentConversation || isLoading) return;
+    const source = currentConversation;
+    const now = Date.now();
+    const keep = index + 1;
+    const title = (source.title?.trim() || selectedCharacter?.name || "Story").replace(/ \(branch\)$/, "");
+    const summaryFits = (source.lastSummarizedIndex ?? 0) <= keep;
+    const branch: Conversation = {
+      id: crypto.randomUUID(),
+      personaId: source.personaId,
+      characterId: source.characterId,
+      title: `${title} (branch)`,
+      messages: source.messages.slice(0, keep).map((m) => ({ ...m })),
+      createdAt: now,
+      updatedAt: now,
+      summaryMemory: summaryFits ? source.summaryMemory : undefined,
+      lastSummarizedIndex: summaryFits ? source.lastSummarizedIndex : 0,
+      branchOf: { id: source.id, title },
+    };
+    setConversations((prev) => [...prev, branch]);
+    setCurrentConversation(branch);
+    setVisibleMessageCount(20);
+    addToast(`Started a branch of "${title}"`, "success");
   };
 
   // Delete a message from the conversation
@@ -3336,6 +3383,7 @@ if (modelsResult.models.length > 0) {
                   {deletedItem.type === "persona" && `Deleted "${(deletedItem.item as Persona).name}"`}
                   {deletedItem.type === "character" && `Deleted "${(deletedItem.item as Character).name}"`}
                   {deletedItem.type === "conversation" && `Deleted conversation`}
+                  {deletedItem.type === "rewind" && `Went back to an earlier line`}
                 </span>
               </div>
               <button
@@ -4130,6 +4178,22 @@ if (modelsResult.models.length > 0) {
                 </button>}
               </div>
               <div className="mt-3">
+                {canExtend && (
+                  <button className={row} disabled={isLoading} onClick={() => { close(); setRewriteNote(""); }}>
+                    <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h10M4 18h7M17 14l3 3-3 3M20 17h-6" /></svg>
+                    <span className="flex-1"><span className="block text-[15px] font-medium">Rewrite with a note</span><span className="block text-[12.5px] text-fg-muted">Say what to change; it becomes another take</span></span>
+                  </button>
+                )}
+                {!isLast && (
+                  <button className={row} disabled={isLoading} onClick={() => { close(); handleRewind(index); }}>
+                    <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+                    <span className="flex-1"><span className="block text-[15px] font-medium">Go back to here</span><span className="block text-[12.5px] text-fg-muted">Removes the {lineCountText(currentConversation.messages.length - 1 - index)} after this one</span></span>
+                  </button>
+                )}
+                <button className={row} disabled={isLoading} onClick={() => { close(); handleBranch(index); }}>
+                  <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path strokeLinecap="round" d="M6 7v10M18 10c0 4-6 3-12 7" /></svg>
+                  <span className="flex-1"><span className="block text-[15px] font-medium">Branch from here</span><span className="block text-[12.5px] text-fg-muted">Starts a copy of the story up to this line</span></span>
+                </button>
                 <button className={`${row} text-pen`} onClick={() => { close(); handleDeleteMessage(index); }}>
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
                   <span className="flex-1"><span className="block text-[15px] font-medium">Delete this line</span><span className="block text-[12.5px] text-fg-muted">Removes it from the story</span></span>
@@ -4139,6 +4203,37 @@ if (modelsResult.models.length > 0) {
           </div>
         );
       })()}
+
+      {/* Rewrite with a note */}
+      {view === "chat" && currentConversation && rewriteNote !== null && (
+        <Sheet label="Rewrite with a note" onClose={() => setRewriteNote(null)}>
+          <div className="label-mono mb-2">Rewrite with a note</div>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const note = rewriteNote.trim();
+              if (!note) return;
+              setRewriteNote(null);
+              void handleRetry(true, note);
+            }}
+          >
+            <p className="m-0 text-sm text-fg-soft">What should be different? The new version is added as another take, so the old one stays.</p>
+            <textarea
+              value={rewriteNote}
+              onChange={(e) => setRewriteNote(e.target.value)}
+              placeholder="e.g. make her angrier, and keep it short"
+              rows={3}
+              autoFocus
+              className="w-full bg-raised text-fg text-[16px] leading-relaxed rounded-xl px-4 py-3 resize-y focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong"
+            />
+            <div className="flex gap-2 justify-end">
+              <button type="button" className="btn-quiet" onClick={() => setRewriteNote(null)}>Cancel</button>
+              <button type="submit" className="btn-pen h-10 px-4 text-sm" disabled={!rewriteNote.trim() || isLoading}>Rewrite</button>
+            </div>
+          </form>
+        </Sheet>
+      )}
 
       {/* Scroll to bottom button */}
       {view === "chat" && currentConversation && showScrollToBottom && (
