@@ -1,9 +1,6 @@
 "use client";
 
 import React from "react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Send, X } from "lucide-react";
 
 interface ChatInputProps {
   value: string;
@@ -13,7 +10,6 @@ interface ChatInputProps {
   placeholder?: string;
   disabled?: boolean;
   isLoading?: boolean;
-  accentColor?: "purple" | "amber" | "blue";
   onCancel?: () => void;
 }
 
@@ -25,23 +21,16 @@ export function ChatInput({
   placeholder = "Type a message...",
   disabled = false,
   isLoading = false,
-  accentColor = "blue",
   onCancel,
 }: ChatInputProps) {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   
-  const gradientClasses = {
-    purple: "from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700",
-    amber: "from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600",
-    blue: "from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700",
-  };
-
   React.useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     if (!value) {
       el.style.height = "auto";
-      el.style.height = "24px";
+      el.style.height = "48px";
     }
   }, [value]);
 
@@ -61,65 +50,56 @@ export function ChatInput({
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 border-t border-border bg-background/95 backdrop-blur-xl z-50">
-      <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
+    <div className="fixed bottom-0 left-0 right-0 border-t border-line bg-raised z-50">
+      <div className="max-w-[720px] mx-auto px-3 sm:px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         <form
+          className="flex items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             onSubmit();
           }}
         >
-          <div className="flex items-end gap-2 bg-muted/30 rounded-xl border border-border p-1.5 sm:p-2">
-            <div className="flex-1 relative">
-              <Textarea
-                ref={textareaRef}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onInput={handleInput}
-                placeholder={placeholder}
-                rows={1}
-                className="w-full bg-transparent border-none resize-none focus-visible:ring-0 focus-visible:ring-offset-0 px-2 py-1.5 text-sm min-h-[28px]"
-                style={{ minHeight: "24px", maxHeight: "200px" }}
-                disabled={disabled}
-              />
-            </div>
-            {isLoading && onCancel ? (
-              <Button
-                key="stop"
-                type="button"
-                onClick={(e) => {
-                  // Stops the click from also sending once this becomes Send.
-                  e.preventDefault();
-                  onCancel();
-                }}
-                size="icon"
-                className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg transition-all shadow-lg bg-pen hover:bg-pen-soft"
-                title="Cancel"
-              >
-                <X className="w-5 h-5" />
-              </Button>
-            ) : (
-              <Button
-                key="send"
-                type="submit"
-                disabled={disabled || isLoading}
-                size="icon"
-                className={`h-9 w-9 sm:h-10 sm:w-10 rounded-lg transition-all shadow-lg ${disabled ? "opacity-50 cursor-not-allowed" : "hover:scale-105"}`}
-                title={value.trim() ? "Send message" : "Resend last message"}
-              >
-                {isLoading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <Send className="w-5 h-5" />
-                )}
-              </Button>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-2 text-center">
-            Press Enter to send, Shift+Enter for new line. Empty message resends last.
-          </p>
+          <textarea
+            ref={textareaRef}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onInput={handleInput}
+            placeholder={placeholder}
+            rows={1}
+            aria-label={placeholder}
+            className="flex-1 min-h-[48px] max-h-[200px] resize-none rounded-2xl border border-line-strong bg-page px-4 py-3 text-[15px] leading-snug text-fg placeholder-fg-muted focus:outline-none focus:border-you disabled:opacity-60"
+            disabled={disabled}
+          />
+          {isLoading && onCancel ? (
+            <button
+              key="stop"
+              type="button"
+              onClick={(e) => {
+                // Stops the click from also sending once this becomes Send.
+                e.preventDefault();
+                onCancel();
+              }}
+              className="w-12 h-12 flex-shrink-0 rounded-2xl border border-line-strong bg-raised text-fg flex items-center justify-center hover:bg-sunken"
+              aria-label="Stop"
+              title="Stop"
+            >
+              <span className="w-3.5 h-3.5 rounded-[3px] bg-fg" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              key="send"
+              type="submit"
+              disabled={disabled || isLoading}
+              className="btn-pen w-12 h-12 flex-shrink-0 rounded-2xl"
+              aria-label={value.trim() ? "Send" : "Send the last message again"}
+              title={value.trim() ? "Send" : "Send the last message again"}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 19V5m-6 6 6-6 6 6" /></svg>
+            </button>
+          )}
         </form>
+        <p className="m-0 mt-1.5 text-[12px] text-fg-muted hidden sm:block">Enter sends, Shift+Enter adds a line. Sending nothing asks again.</p>
       </div>
     </div>
   );

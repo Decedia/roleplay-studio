@@ -40,6 +40,9 @@ import { StoriesHome } from "@/components/app/StoriesHome";
 import { NewScene } from "@/components/app/NewScene";
 import { CastGrid } from "@/components/app/CastGrid";
 import { SettingsHome, type SettingsSection } from "@/components/app/SettingsHome";
+import { CharacterEditor } from "@/components/app/CharacterEditor";
+import { PersonasPage } from "@/components/app/PersonasPage";
+import { MakerHome } from "@/components/app/MakerHome";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -432,7 +435,7 @@ const GENERATOR_SESSIONS_KEY = "chat_generator_sessions";
 /** "1 line", "4 lines". */
 const lineCountText = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
-type ViewType = "home" | "cast" | "newscene" | "settings" | "personas" | "chat" | "generator";
+type ViewType = "home" | "cast" | "character" | "newscene" | "settings" | "personas" | "chat" | "generator";
 
 // Provider storage key - store config for each provider
 const getProviderConfigKey = (providerType: LLMProviderType) => `chat_provider_${providerType}`;
@@ -512,6 +515,7 @@ const extractCharacterFieldsFromContent = (content: string): {
   mesExample?: string;
   creatorNotes?: string;
   alternateGreetings?: string[];
+  tags?: string[];
 } => {
   const result: ReturnType<typeof extractCharacterFieldsFromContent> = {};
 
@@ -547,13 +551,13 @@ const extractCharacterFieldsFromContent = (content: string): {
     return null;
   };
 
-  const setString = (value: unknown, key: keyof Omit<ReturnType<typeof extractCharacterFieldsFromContent>, "alternateGreetings">) => {
+  const setString = (value: unknown, key: keyof Omit<ReturnType<typeof extractCharacterFieldsFromContent>, "alternateGreetings" | "tags">) => {
     if (typeof value === "string" && value.trim().length > 0) {
       result[key] = value.trim();
     }
   };
 
-  const setStringArray = (value: unknown, key: "alternateGreetings") => {
+  const setStringArray = (value: unknown, key: "alternateGreetings" | "tags") => {
     if (Array.isArray(value)) {
       const strings = value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map(item => item.trim());
       if (strings.length > 0) {
@@ -578,11 +582,12 @@ const extractCharacterFieldsFromContent = (content: string): {
     setString(data.creator_notes, "creatorNotes");
     setStringArray(data.alternate_greetings, "alternateGreetings");
     setStringArray(data.alternateGreetings, "alternateGreetings");
+    setStringArray(data.tags, "tags");
 
     if (Object.keys(result).length > 0) return result;
   }
 
-  const fieldKeys: Array<{ key: keyof Omit<ReturnType<typeof extractCharacterFieldsFromContent>, "alternateGreetings">; patterns: RegExp[] }> = [
+  const fieldKeys: Array<{ key: keyof Omit<ReturnType<typeof extractCharacterFieldsFromContent>, "alternateGreetings" | "tags">; patterns: RegExp[] }> = [
     { key: "name", patterns: [/"name"\s*:\s*"((?:[^"\\]|\\.)*)"/i, /name\s*[:：]\s*(.+)/i] },
     { key: "description", patterns: [/"description"\s*:\s*"((?:[^"\\]|\\.)*)"/i, /description\s*[:：]\s*(.+)/i] },
     { key: "firstMessage", patterns: [/"first_mes"\s*:\s*"((?:[^"\\]|\\.)*)"/i, /first message\s*[:：]\s*(.+)/i, /first_mes\s*[:：]\s*(.+)/i] },
@@ -846,16 +851,14 @@ export default function Chat() {
   const [view, setView] = useState<ViewType>("home");
   
   // Ref to store last session for continue functionality
-  const [showPersonaModal, setShowPersonaModal] = useState(false);
   
-  const [showCharacterModal, setShowCharacterModal] = useState(false);
-  const [showCharacterCardModal, setShowCharacterCardModal] = useState(false);
+  // Character being edited on the full-page editor, and the screen to return to.
+  const [editorTarget, setEditorTarget] = useState<{ character: Character; isSaved: boolean; returnTo: ViewType } | null>(null);
   const [characterSortOrder, setCharacterSortOrder] = useState<'added' | 'lastChat' | 'name'>('added');
   const [showModelsModal, setShowModelsModal] = useState(false);
   const [showInstructionModal, setShowInstructionModal] = useState(false);
   const [activeInstructionTab, setActiveInstructionTab] = useState<'chat' | 'generator'>('chat');
   const [chatInstructions, setChatInstructions] = useState<string>('');
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showHeaderActions, setShowHeaderActions] = useState(false);
   const [showUtilityPanel, setShowUtilityPanel] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>("free");
@@ -865,26 +868,10 @@ export default function Chat() {
   const [apiDebugPayload, setApiDebugPayload] = useState<string | null>(null);
   const [debugLogs, setDebugLogs] = useState<Awaited<ReturnType<typeof getLogs>>>([]);
   const [isSummarizing, setIsSummarizing] = useState(false);
-  const [editingPersona, setEditingPersona] = useState<Persona | null>(null);
-  const [editingCharacter, setEditingCharacter] = useState<Character | null>(null);
   
   // Form state
-  const [personaName, setPersonaName] = useState("");
-  const [personaDescription, setPersonaDescription] = useState("");
-  const [characterName, setCharacterName] = useState("");
-  const [characterDescription, setCharacterDescription] = useState("");
-  const [characterFirstMessage, setCharacterFirstMessage] = useState("");
-  const [characterAvatar, setCharacterAvatar] = useState(""); // Avatar URL or base64
-  // Instruction fields (SillyTavern style)
-  const [characterScenario, setCharacterScenario] = useState("");
-  const [characterSystemPrompt, setCharacterSystemPrompt] = useState("");
-  const [characterPostHistoryInstructions, setCharacterPostHistoryInstructions] = useState("");
-  const [characterMesExample, setCharacterMesExample] = useState("");
-  const [characterAlternateGreetings, setCharacterAlternateGreetings] = useState<string[]>([]);
   
   // Image generation state
-  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
-  const [imageGenerationError, setImageGenerationError] = useState<string | null>(null);
   
   // Global settings state
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(DEFAULT_GLOBAL_SETTINGS);
@@ -1009,6 +996,10 @@ export default function Chat() {
     Boolean(abortControllerRef.current?.signal.aborted || generatorAbortControllerRef.current?.signal.aborted);
   const autoSummarizePendingRef = useRef(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // A new screen starts at its top (the story view scrolls itself to the latest line).
+  useEffect(() => {
+    if (view !== "chat") scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [view]);
   
   // Generator state
   const [generatorSessions, setGeneratorSessions] = useState<GeneratorConversation[]>([]);
@@ -1081,19 +1072,25 @@ export default function Chat() {
   };
 
   const handleSaveCharacterFromGenerator = (messageContent: string) => {
-    resetCharacterForm();
-
     const fields = extractCharacterFieldsFromContent(messageContent);
-    setCharacterName(fields.name || "New Character");
-    setCharacterDescription(fields.description || "");
-    setCharacterFirstMessage(fields.firstMessage || "Hello!");
-    setCharacterScenario(fields.scenario || "");
-    setCharacterSystemPrompt(fields.systemPrompt || "");
-    setCharacterPostHistoryInstructions(fields.postHistoryInstructions || "");
-    setCharacterMesExample(fields.mesExample || "");
-    setCharacterAlternateGreetings(fields.alternateGreetings || []);
-
-    setShowCharacterModal(true);
+    // Saving the same card twice opens the copy already in the cast.
+    const existing = characters.find((c) => c.name === (fields.name || "New Character") && c.description === (fields.description || ""));
+    if (existing) {
+      openCharacterEditor(existing);
+      return;
+    }
+    openCharacterEditor(undefined, {
+      name: fields.name || "New Character",
+      description: fields.description || "",
+      firstMessage: fields.firstMessage || "",
+      scenario: fields.scenario || undefined,
+      systemPrompt: fields.systemPrompt || undefined,
+      postHistoryInstructions: fields.postHistoryInstructions || undefined,
+      mesExample: fields.mesExample || undefined,
+      alternateGreetings: fields.alternateGreetings?.length ? fields.alternateGreetings : undefined,
+      creatorNotes: fields.creatorNotes || undefined,
+      tags: fields.tags,
+    }, true);
   };
 
   // `edited` passes the messages right after an edit, before React has
@@ -1812,35 +1809,16 @@ export default function Chat() {
   }, [showUserMenu]);
 
   // Persona functions
-  const createPersona = () => {
-    if (!personaName.trim() || !personaDescription.trim()) return;
-    
-    const newPersona: Persona = {
-      id: crypto.randomUUID(),
-      name: personaName.trim(),
-      description: personaDescription.trim(),
-      createdAt: Date.now(),
-    };
-    
-    setPersonas((prev) => [...prev, newPersona]);
-    setPersonaName("");
-    setPersonaDescription("");
-    setShowPersonaModal(false);
+  const addPersona = (name: string, description: string): Persona => {
+    const persona: Persona = { id: crypto.randomUUID(), name, description, createdAt: Date.now() };
+    setPersonas((prev) => [...prev, persona]);
+    return persona;
   };
 
-  const updatePersona = () => {
-    if (!editingPersona || !personaName.trim() || !personaDescription.trim()) return;
-    
-    const patch = { name: personaName.trim(), description: personaDescription.trim() };
-    setPersonas((prev) =>
-      prev.map((p) => (p.id === editingPersona.id ? { ...p, ...patch } : p))
-    );
+  const updatePersona = (persona: Persona) => {
+    setPersonas((prev) => prev.map((p) => (p.id === persona.id ? persona : p)));
     // An open chat uses its own copy of the persona: refresh it too.
-    setSelectedPersona((prev) => (prev?.id === editingPersona.id ? { ...prev, ...patch } : prev));
-    setEditingPersona(null);
-    setPersonaName("");
-    setPersonaDescription("");
-    setShowPersonaModal(false);
+    setSelectedPersona((prev) => (prev?.id === persona.id ? persona : prev));
   };
 
   // Shows the Undo toast for 5 seconds. A newer delete restarts the timer, so
@@ -1880,12 +1858,6 @@ export default function Chat() {
     }
   };
 
-  const openEditPersona = (persona: Persona) => {
-    setEditingPersona(persona);
-    setPersonaName(persona.name);
-    setPersonaDescription(persona.description);
-    setShowPersonaModal(true);
-  };
 
   // Import instructions from JSON file
   const handleImportInstructions = async (file: File) => {
@@ -2194,188 +2166,66 @@ if (modelsResult.models.length > 0) {
    };
 
 
-  // Clears every field of the character form, so a new character never
-  // inherits greetings, avatar or prompts from the last one opened.
-  const resetCharacterForm = () => {
-    setEditingCharacter(null);
-    setCharacterName("");
-    setCharacterDescription("");
-    setCharacterFirstMessage("");
-    setCharacterAvatar("");
-    setCharacterScenario("");
-    setCharacterSystemPrompt("");
-    setCharacterPostHistoryInstructions("");
-    setCharacterMesExample("");
-    setCharacterAlternateGreetings([]);
-  };
-
-  // Character functions
-  const createCharacter = () => {
-    if (!characterName.trim() || !characterDescription.trim() || !characterFirstMessage.trim()) return;
-    
-    const newCharacter: Character = {
+  /** Opens the full-page editor for a character, or for a new one (optionally prefilled). */
+  const openCharacterEditor = (character?: Character, prefill: Partial<Character> = {}, saveNow = false) => {
+    const draft: Character = character ?? {
       id: crypto.randomUUID(),
-      name: characterName.trim(),
-      description: characterDescription.trim(),
-      firstMessage: characterFirstMessage.trim(),
-      avatar: characterAvatar || undefined,
-      // Instruction fields
-      scenario: characterScenario.trim() || undefined,
-      systemPrompt: characterSystemPrompt.trim() || undefined,
-      postHistoryInstructions: characterPostHistoryInstructions.trim() || undefined,
-      mesExample: characterMesExample.trim() || undefined,
-      alternateGreetings: characterAlternateGreetings.length > 0 ? characterAlternateGreetings : undefined,
+      name: "",
+      description: "",
+      firstMessage: "",
       createdAt: Date.now(),
+      ...prefill,
     };
-    
-    setCharacters((prev) => [...prev, newCharacter]);
-    resetCharacterForm();
-    setShowCharacterModal(false);
+    // A card from Maker goes straight into the cast; the editor is for review.
+    if (saveNow && draft.name.trim()) saveCharacter(draft);
+    setEditorTarget({ character: draft, isSaved: Boolean(character) || (saveNow && Boolean(draft.name.trim())), returnTo: view === "character" ? "cast" : view });
+    setView("character");
   };
 
-  const updateCharacter = () => {
-    if (!editingCharacter || !characterName.trim() || !characterDescription.trim() || !characterFirstMessage.trim()) return;
-    
-    const updated: Character = {
-      ...editingCharacter,
-      ...(characters.find(c => c.id === editingCharacter.id) ?? {}),
-      name: characterName.trim(),
-      description: characterDescription.trim(),
-      firstMessage: characterFirstMessage.trim(),
-      avatar: characterAvatar || undefined,
-      // Instruction fields
-      scenario: characterScenario.trim() || undefined,
-      systemPrompt: characterSystemPrompt.trim() || undefined,
-      postHistoryInstructions: characterPostHistoryInstructions.trim() || undefined,
-      mesExample: characterMesExample.trim() || undefined,
-      alternateGreetings: characterAlternateGreetings.length > 0 ? characterAlternateGreetings : undefined,
-    };
-    setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-    // An open chat uses its own copy of the character: refresh it too.
-    setSelectedCharacter((prev) => (prev?.id === updated.id ? updated : prev));
-    resetCharacterForm();
-    setShowCharacterModal(false);
+  /** Adds or updates a character; an open chat's copy follows. */
+  const saveCharacter = (character: Character) => {
+    setCharacters((prev) => (prev.some((c) => c.id === character.id) ? prev.map((c) => (c.id === character.id ? character : c)) : [...prev, character]));
+    setSelectedCharacter((prev) => (prev?.id === character.id ? character : prev));
   };
 
-  // Generate character avatar image using AI
-  const generateCharacterImage = async () => {
-    if (!characterDescription.trim() || isGeneratingImage) return;
-    
-    // Check if provider supports image generation
-    if (!providerSupportsImageGeneration(activeProvider)) {
-      setImageGenerationError("Image generation is not supported by the current provider. Please switch to Puter.js, Google AI Studio, or Vertex AI.");
-      return;
+
+  /**
+   * Draws a portrait with Gemini through the Google AI Studio API. Uses the
+   * selected model, so it only works when that model can return images.
+   * Resolves to a data URL; throws a readable error.
+   */
+  const generateCharacterImage = async (name: string, description: string): Promise<string> => {
+    const profile = getActiveProfile(activeProvider);
+    // Vertex profiles can hold an AI Studio key for this API; AI Studio profiles use their own key.
+    const apiKey = activeProvider === "google-ai-studio" ? profile?.apiKey : activeProvider === "google-vertex" ? providerConfigs["google-vertex"].aiStudioApiKey : undefined;
+    if (!apiKey) {
+      throw new Error("Drawing needs a Google AI Studio key. Add one under Settings > Connection.");
     }
-    
-    setIsGeneratingImage(true);
-    setImageGenerationError(null);
-    
-    try {
-      // Get image generation instructions from global settings
-      const imageInstructions = globalInstructions.imageGenerationInstructions || DEFAULT_IMAGE_GENERATION_INSTRUCTIONS;
-      
-      // Build the prompt for image generation
-      const userPrompt = `Generate a portrait image of a character with the following description:\n\n${characterDescription.trim()}\n\nCharacter name: ${characterName.trim() || "Unnamed"}`;
-      
-      const messages: Message[] = [
-        { role: "system", content: imageInstructions },
-        { role: "user", content: userPrompt }
-      ];
-      
-      let imageUrl: string | null = null;
-      
-      if (activeProvider === "google-ai-studio" || activeProvider === "google-vertex") {
-        // Use Google AI Studio/Vertex AI for image generation
-        const config = providerConfigs[activeProvider];
-        const activeProfile = config.profiles.find(p => p.id === config.activeProfileId);
-        
-        // Build config from active profile
-        const profileConfig = {
-          ...config,
-          apiKey: activeProfile?.apiKey || "",
-          projectId: activeProfile?.projectId || "",
-          serviceAccountJson: activeProfile?.serviceAccountJson,
-          vertexMode: activeProfile?.vertexMode,
-          vertexLocation: activeProfile?.vertexLocation,
-          selectedModel: globalSettings.modelId || "gemini-2.0-flash" // Use selected model for image generation
-        };
-        
-        // For Google AI Studio/Vertex AI, use the currently selected model
-        // Note: Not all models support image generation - use what the user has selected
-        const modelId = globalSettings.modelId || "gemini-2.0-flash";
-        
-        // Build request for image generation
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${profileConfig.apiKey}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              contents: [{
-                parts: [{ text: userPrompt }]
-              }],
-              generationConfig: {
-                temperature: 0.9,
-                maxOutputTokens: 2048,
-                topP: 0.95,
-                topK: 40,
-                responseModalities: ["image", "text"]
-              },
-              systemInstruction: {
-                parts: [{ text: imageInstructions }]
-              }
-            }),
-          }
-        );
-        
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error?.message || `HTTP ${response.status}`);
-        }
-        
-        const data = await response.json();
-        
-        // Extract image from response
-        // Google returns images as base64 in the response
-        const candidates = data.candidates?.[0]?.content?.parts;
-        if (candidates) {
-          for (const part of candidates) {
-            if (part.inlineData?.data) {
-              // Convert base64 to data URL
-              const mimeType = part.inlineData.mimeType || "image/png";
-              imageUrl = `data:${mimeType};base64,${part.inlineData.data}`;
-              break;
-            }
-          }
-        }
-        
-        if (!imageUrl) {
-          // Try alternative: check for image URLs in the response
-          const textContent = candidates?.find((p: any) => p.text)?.text;
-          if (textContent) {
-            // The model might have returned text describing the image
-            // For now, throw an error
-            throw new Error("No image was generated. The model may not support image generation.");
-          }
-        }
-      } else {
-        throw new Error("Image generation is not supported by this provider.");
-      }
-      
-      if (imageUrl) {
-        setCharacterAvatar(imageUrl);
-      } else {
-        throw new Error("Failed to generate image. Please try again.");
-      }
-      
-    } catch (error) {
-      console.error("Image generation error:", error);
-      setImageGenerationError(extractErrorMessage(error));
-    } finally {
-      setIsGeneratingImage(false);
+    const modelId = globalSettings.modelId || profile?.selectedModel || "";
+    if (!modelId) throw new Error("Pick a model under Settings > Connection first.");
+
+    const imageInstructions = globalInstructions.imageGenerationInstructions || DEFAULT_IMAGE_GENERATION_INSTRUCTIONS;
+    const userPrompt = `Generate a portrait image of a character with the following description:\n\n${description.trim()}\n\nCharacter name: ${name.trim() || "Unnamed"}`;
+
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: imageInstructions }] },
+        generationConfig: { temperature: 0.9, responseModalities: ["TEXT", "IMAGE"] },
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(extractErrorMessage(data?.error ?? `HTTP ${response.status}`));
     }
+    const parts: Array<{ inlineData?: { data?: string; mimeType?: string } }> = data?.candidates?.[0]?.content?.parts ?? [];
+    const image = parts.find((part) => part.inlineData?.data)?.inlineData;
+    if (!image?.data) {
+      throw new Error(`${modelId} sent no picture. Pick a Gemini model that can make images, then try again.`);
+    }
+    return `data:${image.mimeType || "image/png"};base64,${image.data}`;
   };
 
   const deleteCharacter = (id: string) => {
@@ -2394,20 +2244,6 @@ if (modelsResult.models.length > 0) {
     }
   };
 
-  const openEditCharacter = (character: Character) => {
-    setEditingCharacter(character);
-    setCharacterName(character.name);
-    setCharacterDescription(character.description);
-    setCharacterFirstMessage(character.firstMessage);
-    setCharacterAvatar(character.avatar || "");
-    // Load instruction fields
-    setCharacterScenario(character.scenario || "");
-    setCharacterSystemPrompt(character.systemPrompt || "");
-    setCharacterPostHistoryInstructions(character.postHistoryInstructions || "");
-    setCharacterMesExample(character.mesExample || "");
-    setCharacterAlternateGreetings(character.alternateGreetings || []);
-    setShowCharacterModal(true);
-  };
   
   // Import character from SillyTavern JSON file
   const handleImportCharacter = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2473,6 +2309,13 @@ if (modelsResult.models.length > 0) {
     setCurrentConversation(newConversation);
     setVisibleMessageCount(20);
     setView("chat");
+  };
+
+  const startGeneratorSession = () => {
+    const now = Date.now();
+    const session: GeneratorConversation = { id: crypto.randomUUID(), name: "", messages: [], createdAt: now, updatedAt: now };
+    setGeneratorSessions((prev) => [...prev, session]);
+    setCurrentGeneratorSession(session);
   };
 
   const renameConversation = (conversation: Conversation, title: string) => {
@@ -3195,10 +3038,10 @@ if (modelsResult.models.length > 0) {
   };
 
   // Which main tab a screen belongs to (null inside a story).
-  const hasPageHeader = view === "chat" || view === "personas" || (view === "generator" && Boolean(currentGeneratorSession));
+  const hasPageHeader = view === "chat" || (view === "generator" && Boolean(currentGeneratorSession));
   const mainTab: MainTab | null =
     view === "home" || view === "newscene" ? "stories"
-    : view === "cast" ? "cast"
+    : view === "cast" || view === "character" ? "cast"
     : view === "generator" ? "maker"
     : view === "settings" || view === "personas" ? "settings"
     : null;
@@ -3394,15 +3237,11 @@ if (modelsResult.models.length > 0) {
                 <h1 className={`text-lg sm:text-xl text-fg truncate ${view === "chat" ? "font-story font-medium" : "font-semibold"}`}>
                   {view === "chat" && currentConversation && selectedCharacter
                     ? currentConversation.title?.trim() || selectedCharacter.name
-                    : view === "personas"
-                    ? "Personas"
-                    : "Maker"}
+                    : currentGeneratorSession?.name?.trim() || "New idea"}
                 </h1>
                 <p className={`truncate ${view === "chat" ? "font-mono text-[11px] uppercase tracking-[0.08em] text-fg-muted" : "text-sm text-fg-muted"}`}>
                   {view === "chat" && currentConversation
                     ? `${currentConversation.title?.trim() && selectedCharacter ? `${selectedCharacter.name} · ` : ""}with ${selectedPersona?.name ?? "you"} · ${lineCountText(currentConversation.messages.filter(m => !m.isContinue).length)}`
-                    : view === "personas"
-                    ? "Who you play in stories"
                     : `~${generatorContextTokens.toLocaleString()} context tokens · ${providerName}`}
                 </p>
               </div>
@@ -3486,7 +3325,7 @@ if (modelsResult.models.length > 0) {
                   <button
                     onClick={() => {
                       if (view === "chat" && selectedCharacter) {
-                        setShowCharacterCardModal(true);
+                        openCharacterEditor(selectedCharacter);
                         setShowHeaderActions(false);
                       }
                     }}
@@ -3593,7 +3432,7 @@ if (modelsResult.models.length > 0) {
 
       {/* Main Content - Add top padding for fixed header */}
       <div ref={scrollContainerRef} className={`flex-1 overflow-y-auto ${hasPageHeader ? "pt-20 lg:pt-[140px]" : "lg:pt-16"}`}>
-        <div className={view === "home" || view === "cast" || view === "newscene" || view === "settings" ? "" : view === "chat" ? "px-3 sm:px-4 pt-4 sm:pt-6" : "max-w-4xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-28 lg:pb-6"}>
+        <div className={view === "home" || view === "cast" || view === "newscene" || view === "settings" || view === "character" || view === "personas" ? "" : view === "chat" ? "px-3 sm:px-4 pt-4 sm:pt-6" : "max-w-4xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-28 lg:pb-6"}>
           {view === "home" && (
             <StoriesHome
               rows={recentChats}
@@ -3619,104 +3458,39 @@ if (modelsResult.models.length > 0) {
               initialPersonaId={newSceneInit.personaId}
               onBack={() => setView("home")}
               onStart={createConversation}
-              onNewPersona={() => {
-                setEditingPersona(null);
-                setPersonaName("");
-                setPersonaDescription("");
-                setShowPersonaModal(true);
-              }}
-              onNewCharacter={() => {
-                resetCharacterForm();
-                setShowCharacterModal(true);
-              }}
+              onCreatePersona={addPersona}
+              onNewCharacter={() => openCharacterEditor()}
               fillNames={(text, persona, character) => replaceMacros(text, persona?.name ?? "you", character.name)}
             />
           )}
 
           {view === "settings" && <SettingsHome sections={settingsSections} />}
 
-          {/* Personas View */}
-          {view === "personas" && (
-            <div className="space-y-6">
-              {personas.length === 0 ? (
-                <div className="text-center py-16">
-                  <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                  </div>
-                  <h3 className="text-xl font-medium text-fg mb-2">No personas yet</h3>
-                  <p className="text-fg-muted mb-6 max-w-md mx-auto">
-                    Create a persona to represent yourself in conversations. This is who YOU are in the roleplay.
-                  </p>
-                  <button
-                    onClick={() => setShowPersonaModal(true)}
-                    className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    Create Your First Persona
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {/* Create button - same level as personas */}
-                  <button
-                    onClick={() => setShowPersonaModal(true)}
-                    className="flex items-center justify-center gap-2 p-4 bg-raised border-2 border-dashed border-line-strong text-fg-muted rounded-xl hover:border-line-strong hover:text-fg-soft transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span className="font-medium">Create New Persona</span>
-                  </button>
-                  
-                  {/* Available personas */}
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {personas.map((persona) => (
-                      <div
-                        key={persona.id}
-                        className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
-                      >
-                        <div className="flex justify-between items-start mb-3">
-                          <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                            <span className="text-xl text-fg font-semibold">
-                              {persona.name.charAt(0).toUpperCase()}
-                            </span>
-                          </div>
-                          <div className="flex gap-1">
-                            <button
-                              onClick={() => openEditPersona(persona)}
-                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                            >
-                              <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                              </svg>
-                            </button>
-                            <button
-                              onClick={() => deletePersona(persona.id)}
-                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                            >
-                              <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                        <h3 className="text-lg font-medium text-fg mb-1 truncate">{persona.name}</h3>
-                        <p className="text-sm text-fg-muted line-clamp-2 mb-4">{persona.description}</p>
-                        <button
-                          onClick={() => selectPersona(persona)}
-                          className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-                        >
-                          Start a scene
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+          {view === "character" && editorTarget && (
+            <CharacterEditor
+              key={editorTarget.character.id}
+              initial={editorTarget.character}
+              isSaved={editorTarget.isSaved}
+              onSave={saveCharacter}
+              onBack={() => setView(editorTarget.returnTo)}
+              onPlay={(character) => {
+                saveCharacter(character);
+                openNewScene({ characterId: character.id });
+              }}
+              generateImage={providerSupportsImageGeneration(activeProvider) ? generateCharacterImage : undefined}
+            />
           )}
 
+          {view === "personas" && (
+            <PersonasPage
+              personas={personas}
+              onBack={() => setView("settings")}
+              onAdd={addPersona}
+              onUpdate={updatePersona}
+              onDelete={(persona) => deletePersona(persona.id)}
+              onStartScene={selectPersona}
+            />
+          )}
 
           {view === "cast" && (
             <CastGrid
@@ -3724,13 +3498,10 @@ if (modelsResult.models.length > 0) {
               lastPlayed={lastPlayedByCharacter}
               sortOrder={characterSortOrder}
               onSortOrder={setCharacterSortOrder}
-              onCreate={() => {
-                resetCharacterForm();
-                setShowCharacterModal(true);
-              }}
+              onCreate={() => openCharacterEditor()}
               onImport={() => fileInputRef.current?.click()}
               onStartScene={(character) => openNewScene({ characterId: character.id })}
-              onEdit={openEditCharacter}
+              onEdit={(character) => openCharacterEditor(character)}
               onDelete={(character) => deleteCharacter(character.id)}
               notice={
                 importError ? (
@@ -3747,191 +3518,24 @@ if (modelsResult.models.length > 0) {
           {view === "generator" && (
             <div className="space-y-6">
               {!currentGeneratorSession ? (
-                <>
-                  <div className="flex justify-between items-center">
-                    <h2 className="text-lg font-medium text-fg">Character Generator</h2>
-                    
-                    {/* Desktop buttons - hidden on mobile */}
-                    <div className="hidden md:flex gap-2">
-                      <button
-                        onClick={() => {
-                          const newSession: GeneratorConversation = {
-                            id: crypto.randomUUID(),
-                            name: `Session ${generatorSessions.length + 1}`,
-                            messages: [],
-                            createdAt: Date.now(),
-                            updatedAt: Date.now(),
-                          };
-                          setGeneratorSessions(prev => [...prev, newSession]);
-                          setCurrentGeneratorSession(newSession);
-                        }}
-                        className="flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
-                        New Session
-                      </button>
-                    </div>
-                    
-                    {/* Mobile hamburger menu button */}
-                    <button
-                      onClick={() => setShowMobileMenu(!showMobileMenu)}
-                      className="md:hidden p-2 hover:bg-sunken rounded-lg transition-colors"
-                    >
-                      <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        {showMobileMenu ? (
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        ) : (
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                        )}
-                      </svg>
-                    </button>
-                  </div>
-                  
-                  {/* Mobile menu dropdown for generator */}
-                  {showMobileMenu && view === "generator" && (
-                    <div className="md:hidden bg-raised border border-line rounded-xl p-3 space-y-2">
-                      <button
-                        onClick={() => {
-                          const newSession: GeneratorConversation = {
-                            id: crypto.randomUUID(),
-                            name: `Session ${generatorSessions.length + 1}`,
-                            messages: [],
-                            createdAt: Date.now(),
-                            updatedAt: Date.now(),
-                          };
-                          setGeneratorSessions(prev => [...prev, newSession]);
-                          setCurrentGeneratorSession(newSession);
-                          setShowMobileMenu(false);
-                        }}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                      >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
-                        <span>New Session</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {generatorSessions.length === 0 ? (
-                    <div className="text-center py-16">
-                      <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
-                        <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
-                      </div>
-                      <h3 className="text-xl font-medium text-fg mb-2">No generator sessions yet</h3>
-                      <p className="text-fg-muted mb-6 max-w-md mx-auto">
-                        Create a new session to start generating characters.
-                      </p>
-                      <button
-                        onClick={() => {
-                          const newSession: GeneratorConversation = {
-                            id: crypto.randomUUID(),
-                            name: `Session ${generatorSessions.length + 1}`,
-                            messages: [],
-                            createdAt: Date.now(),
-                            updatedAt: Date.now(),
-                          };
-                          setGeneratorSessions(prev => [...prev, newSession]);
-                          setCurrentGeneratorSession(newSession);
-                        }}
-                        className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                      >
-                        Create Your First Session
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {(() => {
-                        const sortedSessions: GeneratorConversation[] = [...generatorSessions].sort((a, b) => b.updatedAt - a.updatedAt);
-                        return sortedSessions.map((session) => {
-                          return (
-                          <div
-                            key={session.id}
-                            className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
-                          >
-                            <div className="flex justify-between items-start mb-3">
-                              <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                                <span className="text-xl text-fg font-semibold">🎭</span>
-                              </div>
-                              <div className="flex gap-1">
-                                <button
-                                  onClick={() => {
-                                    const newName = prompt("Session name:", session.name || "");
-                                    if (newName !== null) {
-                                      setGeneratorSessions(prev => prev.map(s => s.id === session.id ? { ...s, name: newName } : s));
-                                    }
-                                  }}
-                                  className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                                >
-                                  <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                  </svg>
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    const sid = session.id;
-                                    setGeneratorSessions(prev => prev.filter(s => s.id !== sid));
-                                    const current = currentGeneratorSession as GeneratorConversation | null;
-                                    if (current && current.id === sid) {
-                                      setCurrentGeneratorSession(null);
-                                    }
-                                  }}
-                                  className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                                  title="Delete session"
-                                >
-                                  <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                  </svg>
-                                </button>
-                              </div>
-                            </div>
-                            <h3 className="text-lg font-medium text-fg mb-1 truncate">{session.name || `Session ${generatorSessions.indexOf(session) + 1}`}</h3>
-                            <p className="text-sm text-fg-muted mb-2">{session.messages.length} messages</p>
-                            <p className="text-xs text-fg-muted mb-4">
-                              Created: {new Date(session.createdAt).toLocaleDateString()}
-                            </p>
-                            <button
-                              onClick={() => setCurrentGeneratorSession(session)}
-                              className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-                            >
-                              Open Session
-                            </button>
-                          </div>
-                          );
-                        });
-                      })()}
-                    </div>
-                  )}
-                </>
+                <MakerHome
+                  sessions={generatorSessions}
+                  onNew={startGeneratorSession}
+                  onOpen={setCurrentGeneratorSession}
+                  onRename={(session, name) => setGeneratorSessions((prev) => prev.map((x) => (x.id === session.id ? { ...x, name } : x)))}
+                  onDelete={(session) => setGeneratorSessions((prev) => prev.filter((x) => x.id !== session.id))}
+                  formatTime={formatChatTime}
+                />
               ) : (
-                <div className="space-y-6">
-                  <div className="flex justify-between items-center">
-                    <h2 className="text-lg font-medium text-fg">{currentGeneratorSession.name || `Session ${generatorSessions.indexOf(currentGeneratorSession) + 1}`}</h2>
-                    <button
-                      onClick={() => setCurrentGeneratorSession(null)}
-                      className="flex items-center gap-2 px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors text-sm"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                      </svg>
-                      Back to Sessions
-                    </button>
-                  </div>
-                   <div className="bg-raised border border-line rounded-2xl p-4 space-y-4 pb-32">
+                <div className="mx-auto max-w-[680px]">
+                   <div className="pb-40">
                      {currentGeneratorSession.messages.length === 0 && !generatorStreamingContent ? (
-                      <div className="text-center py-8">
-                        <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center mx-auto mb-3">
-                          <span className="text-xl text-fg font-semibold">🎭</span>
-                        </div>
-                        <h3 className="text-lg font-medium text-fg mb-1">Start chatting</h3>
-                        <p className="text-sm text-fg-muted">Describe the character you want to create</p>
+                      <div className="py-10 flex flex-col gap-2">
+                        <div className="label-mono text-pen">Maker</div>
+                        <p className="m-0 font-story text-[19px] leading-relaxed text-fg">Who do you want to make? A line is enough: a job, a mood, a secret. I&apos;ll ask a few questions, and write the card when you say &ldquo;generate&rdquo;.</p>
                       </div>
                       ) : (
-                        <div className="space-y-4">
+                        <div className="flex flex-col gap-6">
                             {currentGeneratorSession.messages.map((message, idx) => {
                                const isLastAssistant = message.role === "assistant" && idx === currentGeneratorSession.messages.length - 1;
                                const isEditing = editingGeneratorMessageIndex === idx;
@@ -3942,19 +3546,15 @@ if (modelsResult.models.length > 0) {
                                return (
                               <div
                                 key={idx}
-                                className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                                className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
                               >
-                                {message.role === "assistant" && (
-                                  <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                                    <span className="text-sm text-fg font-semibold">🎭</span>
-                                  </div>
-                                )}
-                                <div className={`flex flex-col min-w-0 ${generatorReply?.hasCard ? "flex-1" : ""}`}>
+                                <div className={`flex flex-col min-w-0 ${message.role === "user" ? "max-w-[85%] items-end" : "w-full"}`}>
+                                  {message.role === "assistant" && <div className="label-mono text-pen mb-1">Maker</div>}
                                   <div
-                                    className={`w-full rounded-2xl px-4 py-3 ${
+                                    className={`w-full ${
                                       message.role === "user"
-                                        ? "bg-line-strong text-fg"
-                                        : "bg-sunken text-fg border border-line-strong/50"
+                                        ? "rounded-2xl px-4 py-3 bg-you-tint border border-you-line text-fg text-[15px]"
+                                        : "font-story text-[17px] leading-relaxed text-fg"
                                     }`}
                                   >
                                     {isEditing ? (
@@ -4003,19 +3603,6 @@ if (modelsResult.models.length > 0) {
                                           </>
                                         ) : (
                                           <FormattedText content={message.content} />
-                                        )}
-                                        {message.role === "assistant" && !generatorReply?.hasCard && (
-                                          <div className="mt-3">
-                                            <button
-                                              onClick={() => handleSaveCharacterFromGenerator(message.content)}
-                                              className="text-xs bg-pen hover:bg-pen-soft text-page px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-                                            >
-                                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                                              </svg>
-                                              Save as Character
-                                            </button>
-                                          </div>
                                         )}
                                         {isLastAssistant && !isGeneratorLoading && (
                                           <div className="mt-2 flex justify-end">
@@ -4074,11 +3661,9 @@ if (modelsResult.models.length > 0) {
                               );
                             })}
                          {generatorStreamingContent && (
-                           <div className="flex gap-3 justify-start">
-                             <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                               <span className="text-sm text-fg font-semibold">🎭</span>
-                             </div>
-                             <div className="w-full rounded-2xl px-4 py-3 bg-sunken text-fg border border-line-strong/50">
+                           <div className="flex flex-col" aria-live="polite">
+                             <div className="label-mono text-pen mb-1">Maker</div>
+                             <div className="w-full font-story text-[17px] leading-relaxed text-fg">
                                {generatorStreamingContent.includes("```") ? (
                                  <>
                                    {generatorStreamingContent.slice(0, generatorStreamingContent.indexOf("```")).trim() && (
@@ -4124,8 +3709,12 @@ if (modelsResult.models.length > 0) {
                          
                          // Add user message without instruction prefix - instructions are injected as system message on API side only
                          const newMessages = [...currentGeneratorSession.messages, { role: "user" as const, content: userMessage }];
-                        setCurrentGeneratorSession({ ...currentGeneratorSession, messages: newMessages, updatedAt: Date.now() });
-                         setGeneratorSessions(prev => prev.map(s => s.id === currentGeneratorSession.id ? { ...s, messages: newMessages, updatedAt: Date.now() } : s));
+                         // An unnamed idea takes its name from the first thing you wrote.
+                         const name = currentGeneratorSession.name?.trim() || currentGeneratorSession.messages.some((m) => m.role === "user")
+                           ? currentGeneratorSession.name
+                           : userMessage.replace(/\s+/g, " ").slice(0, 40).trim();
+                        setCurrentGeneratorSession({ ...currentGeneratorSession, name, messages: newMessages, updatedAt: Date.now() });
+                         setGeneratorSessions(prev => prev.map(s => s.id === currentGeneratorSession.id ? { ...s, name, messages: newMessages, updatedAt: Date.now() } : s));
                          setGeneratorInput("");
                          setGeneratorStreamingContent("");
                          setIsGeneratorLoading(true);
@@ -4214,10 +3803,9 @@ if (modelsResult.models.length > 0) {
                          generatorAbortControllerRef.current = null;
                        }
                     }}
-                     placeholder="Describe the character you want to create..."
+                     placeholder="Describe an idea, or answer the Maker"
                      disabled={isGeneratorLoading}
                      isLoading={isGeneratorLoading}
-                     accentColor="purple"
                      onCancel={isGeneratorLoading ? () => {
                        generatorAbortControllerRef.current?.abort();
                        setIsGeneratorLoading(false);
@@ -5233,7 +4821,7 @@ if (modelsResult.models.length > 0) {
             <section className="flex flex-col gap-2">
               <div className="label-mono">Cast</div>
               <button
-                onClick={() => { setShowCharacterCardModal(true); setShowScenePanel(false); }}
+                onClick={() => { setShowScenePanel(false); openCharacterEditor(selectedCharacter); }}
                 className={`${card} p-3 flex items-center gap-3 text-left hover:bg-sunken/60 transition-colors`}
               >
                 {selectedCharacter.avatar ? (
@@ -5443,515 +5031,7 @@ if (modelsResult.models.length > 0) {
       )}
 
 
-      {showPersonaModal && (
-        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
-          <div className="bg-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md relative">
-            <button
-              onClick={() => {
-                setShowPersonaModal(false);
-                setEditingPersona(null);
-              }}
-              className="absolute top-4 right-4 p-1 hover:bg-sunken rounded-lg transition-colors"
-            >
-              <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-            <h2 className="text-xl font-semibold text-fg mb-4">
-              {editingPersona ? "Edit Persona" : "Create New Persona"}
-            </h2>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">
-                  Your Name
-                </label>
-                <input
-                  type="text"
-                  value={personaName}
-                  onChange={(e) => setPersonaName(e.target.value)}
-                  placeholder="e.g., Alex the Adventurer"
-                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">
-                  Description / Personality
-                </label>
-                <textarea
-                  value={personaDescription}
-                  onChange={(e) => setPersonaDescription(e.target.value)}
-                  placeholder="Describe who you are, your personality, background, etc..."
-                  rows={4}
-                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
-                />
-              </div>
-            </div>
 
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => {
-                  setShowPersonaModal(false);
-                  setEditingPersona(null);
-                  setPersonaName("");
-                  setPersonaDescription("");
-                }}
-                className="flex-1 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={editingPersona ? updatePersona : createPersona}
-                disabled={!personaName.trim() || !personaDescription.trim()}
-                className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {editingPersona ? "Save Changes" : "Create Persona"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Character Modal */}
-      {showCharacterModal && (
-        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
-          <div className="bg-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-xl max-h-[90vh] overflow-y-auto relative">
-            <button
-              onClick={() => {
-                setShowCharacterModal(false);
-                resetCharacterForm();
-              }}
-              className="absolute top-4 right-4 p-1 hover:bg-sunken rounded-lg transition-colors"
-            >
-              <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-            <h2 className="text-xl font-semibold text-fg mb-4">
-              {editingCharacter ? "Edit Character" : "Create New Character"}
-            </h2>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">
-                  Character Name <span className="text-pen">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={characterName}
-                  onChange={(e) => setCharacterName(e.target.value)}
-                  placeholder="e.g., Sherlock Holmes"
-                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">
-                  Description / Personality <span className="text-pen">*</span>
-                </label>
-                <textarea
-                  value={characterDescription}
-                  onChange={(e) => setCharacterDescription(e.target.value)}
-                  placeholder="Describe the character's personality, background, and how they should behave..."
-                  rows={3}
-                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">
-                  First Message <span className="text-pen">*</span>
-                </label>
-                <textarea
-                  value={characterFirstMessage}
-                  onChange={(e) => setCharacterFirstMessage(e.target.value)}
-                  placeholder="What does the character say when you first meet them?"
-                  rows={3}
-                  className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none"
-                />
-              </div>
-
-              {/* Avatar Upload */}
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">
-                  Avatar Image (Optional)
-                </label>
-                <div className="flex items-center gap-4">
-                  {characterAvatar ? (
-                    <div className="relative">
-                      <img 
-                        src={characterAvatar} 
-                        alt="Character avatar" 
-                        className="w-16 h-16 rounded-xl object-cover border-2 border-pen"
-                      />
-                      <button
-                        onClick={() => setCharacterAvatar("")}
-                        className="absolute -top-2 -right-2 w-6 h-6 bg-pen rounded-full flex items-center justify-center text-fg hover:bg-pen transition-colors"
-                        title="Remove avatar"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="w-16 h-16 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                      <span className="text-2xl text-fg font-semibold">
-                        {characterName ? characterName.charAt(0).toUpperCase() : "?"}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex-1">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onload = (event) => {
-                            setCharacterAvatar(event.target?.result as string);
-                          };
-                          reader.readAsDataURL(file);
-                        }
-                      }}
-                      className="hidden"
-                      id="avatar-upload"
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <label
-                        htmlFor="avatar-upload"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors cursor-pointer text-sm"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        {characterAvatar ? "Change" : "Upload"}
-                      </label>
-                      <button
-                        type="button"
-                        onClick={generateCharacterImage}
-                        disabled={!characterDescription.trim() || isGeneratingImage || !providerSupportsImageGeneration(activeProvider)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={!providerSupportsImageGeneration(activeProvider) ? "Current provider does not support image generation. Switch to Puter.js, Google AI Studio, or Vertex AI." : !characterDescription.trim() ? "Enter a character description first" : "Generate avatar image from description"}
-                      >
-                        {isGeneratingImage ? (
-                          <>
-                            <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            Generating...
-                          </>
-                        ) : (
-                          <>
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                            </svg>
-                            Generate Image
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    <p className="text-xs text-fg-muted mt-1">PNG, JPG, GIF up to 5MB</p>
-                    {imageGenerationError && (
-                      <p className="text-xs text-pen mt-1">{imageGenerationError}</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Alternate Greetings Section */}
-              <div className="border-t border-line-strong pt-4 mt-4">
-                <h3 className="text-sm font-medium text-fg-soft mb-3 flex items-center gap-2">
-                  <span>💬</span> Alternate Greetings (Optional)
-                </h3>
-                <p className="text-xs text-fg-muted mb-3">
-                  Add alternative first messages. Users can choose which greeting to start the roleplay with.
-                </p>
-                
-                <div className="space-y-2">
-                  {characterAlternateGreetings.map((greeting, idx) => (
-                    <div key={idx} className="flex gap-2 items-start">
-                      <textarea
-                        value={greeting}
-                        onChange={(e) => {
-                          const newGreetings = [...characterAlternateGreetings];
-                          newGreetings[idx] = e.target.value;
-                          setCharacterAlternateGreetings(newGreetings);
-                        }}
-                        placeholder="Alternative greeting message..."
-                        rows={2}
-                        className="flex-1 bg-sunken text-fg placeholder-fg-muted rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm"
-                      />
-                      <button
-                        onClick={() => {
-                          const newGreetings = characterAlternateGreetings.filter((_, i) => i !== idx);
-                          setCharacterAlternateGreetings(newGreetings);
-                        }}
-                        className="p-2 text-pen hover:text-pen hover:bg-sunken rounded-lg transition-colors"
-                        title="Remove greeting"
-                      >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                      </button>
-                    </div>
-                  ))}
-                  
-                  <button
-                    onClick={() => setCharacterAlternateGreetings([...characterAlternateGreetings, ""])}
-                    className="text-sm text-pen-soft hover:text-pen-soft flex items-center gap-1"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    Add Alternate Greeting
-                  </button>
-                </div>
-              </div>
-
-              {/* Advanced Instructions Section */}
-              <div className="border-t border-line-strong pt-4 mt-4">
-                <h3 className="text-sm font-medium text-fg-soft mb-3 flex items-center gap-2">
-                  <span>⚙️</span> Advanced Instructions (Optional)
-                </h3>
-                
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-fg-muted mb-1">
-                      Scenario
-                    </label>
-                    <textarea
-                      value={characterScenario}
-                      onChange={(e) => setCharacterScenario(e.target.value)}
-                      placeholder="The setting or situation where the roleplay takes place..."
-                      rows={2}
-                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-fg-muted mb-1">
-                      System Prompt Override
-                    </label>
-                    <textarea
-                      value={characterSystemPrompt}
-                      onChange={(e) => setCharacterSystemPrompt(e.target.value)}
-                      placeholder="Custom system prompt that replaces the default. Use {{char}} for character name..."
-                      rows={2}
-                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm font-mono"
-                    />
-                    <p className="text-xs text-fg-muted mt-1">Replaces the default &quot;You are [name]...&quot; prompt</p>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-fg-muted mb-1">
-                      Post-History Instructions
-                    </label>
-                    <textarea
-                      value={characterPostHistoryInstructions}
-                      onChange={(e) => setCharacterPostHistoryInstructions(e.target.value)}
-                      placeholder="Additional instructions applied after the chat history..."
-                      rows={2}
-                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-fg-muted mb-1">
-                      Example Messages
-                    </label>
-                    <textarea
-                      value={characterMesExample}
-                      onChange={(e) => setCharacterMesExample(e.target.value)}
-                      placeholder="{{char}}: Example dialogue showing how the character speaks...&#10;{{user}}: Example response...&#10;{{char}}: Another example..."
-                      rows={3}
-                      className="w-full bg-sunken text-fg placeholder-fg-muted rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-pen border border-line-strong resize-none text-sm font-mono"
-                    />
-                    <p className="text-xs text-fg-muted mt-1">Use {`{{char}}`}, {`{{user}}`}, {`{{scenario}}`}, {`{{date}}`}, {`{{time}}`}, {`{{model}}`}, {`{{max_tokens}}`}, {`{{temperature}}`} placeholders</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => {
-                    setShowCharacterModal(false);
-                  resetCharacterForm();
-                }}
-                className="flex-1 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={editingCharacter ? updateCharacter : createCharacter}
-                disabled={!characterName.trim() || !characterDescription.trim() || !characterFirstMessage.trim()}
-                className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {editingCharacter ? "Save Changes" : "Create Character"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Character Card Modal - View/Edit Character */}
-      {showCharacterCardModal && selectedCharacter && (
-        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
-          <div className="bg-raised border border-line rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-xl max-h-[90vh] overflow-y-auto relative">
-            <button
-              onClick={() => setShowCharacterCardModal(false)}
-              className="absolute top-4 right-4 p-1 hover:bg-sunken rounded-lg transition-colors"
-            >
-              <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-            
-            <div className="flex items-center gap-4 mb-6">
-              {selectedCharacter.avatar ? (
-                <img 
-                  src={selectedCharacter.avatar} 
-                  alt={selectedCharacter.name}
-                  className="w-16 h-16 rounded-xl object-cover border-2 border-pen"
-                />
-              ) : (
-                <div className="w-16 h-16 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                  <span className="text-2xl text-fg font-semibold">
-                    {selectedCharacter.name.charAt(0).toUpperCase()}
-                  </span>
-                </div>
-              )}
-              <div>
-                <h2 className="text-xl font-semibold text-fg">{selectedCharacter.name}</h2>
-                {selectedCharacter.tags && selectedCharacter.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {selectedCharacter.tags.slice(0, 3).map((tag, idx) => (
-                      <span key={idx} className="px-2 py-0.5 bg-sunken text-fg-muted rounded text-xs">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">Description</label>
-                <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
-                  {selectedCharacter.description || "No description"}
-                </div>
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">Scenario</label>
-                <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
-                  {selectedCharacter.scenario || "No scenario"}
-                </div>
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-fg-muted mb-1">First Message</label>
-                <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap">
-                  {selectedCharacter.firstMessage}
-                </div>
-              </div>
-              
-              {selectedCharacter.systemPrompt && (
-                <div>
-                  <label className="block text-sm font-medium text-fg-muted mb-1">System Prompt</label>
-                  <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
-                    {selectedCharacter.systemPrompt}
-                  </div>
-                </div>
-              )}
-              
-              {selectedCharacter.postHistoryInstructions && (
-                <div>
-                  <label className="block text-sm font-medium text-fg-muted mb-1">Post-History Instructions</label>
-                  <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
-                    {selectedCharacter.postHistoryInstructions}
-                  </div>
-                </div>
-              )}
-              
-              {selectedCharacter.mesExample && (
-                <div>
-                  <label className="block text-sm font-medium text-fg-muted mb-1">Example Dialogue</label>
-                  <div className="bg-sunken text-fg rounded-lg px-4 py-3 text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
-                    {selectedCharacter.mesExample}
-                  </div>
-                </div>
-              )}
-              
-              {selectedCharacter.alternateGreetings && selectedCharacter.alternateGreetings.length > 0 && (
-                <div>
-                  <label className="block text-sm font-medium text-fg-muted mb-1">Alternate Greetings ({selectedCharacter.alternateGreetings.length})</label>
-                  <div className="space-y-2">
-                    {selectedCharacter.alternateGreetings.map((greeting, idx) => (
-                      <div key={idx} className="bg-sunken text-fg rounded-lg px-4 py-2 text-sm">
-                        {greeting}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {selectedCharacter.characterBook && selectedCharacter.characterBook.entries && selectedCharacter.characterBook.entries.length > 0 && (
-                <div>
-                  <label className="block text-sm font-medium text-fg-muted mb-1">Character Book ({selectedCharacter.characterBook.entries.length} entries)</label>
-                  <div className="space-y-2">
-                    {selectedCharacter.characterBook.entries.slice(0, 5).map((entry, idx) => (
-                      <div key={idx} className="bg-sunken text-fg rounded-lg px-4 py-2 text-sm">
-                        <div className="flex flex-wrap gap-1 mb-1">
-                          {entry.keys.map((key, keyIdx) => (
-                            <span key={keyIdx} className="px-1.5 py-0.5 bg-pen/10 text-pen-soft rounded text-xs">
-                              {key}
-                            </span>
-                          ))}
-                        </div>
-                        <p className="text-fg-muted text-xs line-clamp-2">{entry.content}</p>
-                      </div>
-                    ))}
-                    {selectedCharacter.characterBook.entries.length > 5 && (
-                      <p className="text-xs text-fg-muted">+{selectedCharacter.characterBook.entries.length - 5} more entries</p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-            
-            <div className="flex gap-3 mt-6 pt-4 border-t border-line">
-              <button
-                onClick={() => {
-                  setShowCharacterCardModal(false);
-                  setEditingCharacter(selectedCharacter);
-                  setCharacterName(selectedCharacter.name);
-                  setCharacterDescription(selectedCharacter.description);
-                  setCharacterFirstMessage(selectedCharacter.firstMessage);
-                  setCharacterScenario(selectedCharacter.scenario || "");
-                  setCharacterSystemPrompt(selectedCharacter.systemPrompt || "");
-                  setCharacterPostHistoryInstructions(selectedCharacter.postHistoryInstructions || "");
-                  setCharacterMesExample(selectedCharacter.mesExample || "");
-                  setCharacterAvatar(selectedCharacter.avatar || "");
-                  setCharacterAlternateGreetings(selectedCharacter.alternateGreetings || []);
-                  setShowCharacterModal(true);
-                }}
-                className="flex-1 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-              >
-                Edit Character
-              </button>
-              <button
-                onClick={() => setShowCharacterCardModal(false)}
-                className="flex-1 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
        {/* Models Modal */}
        {showModelsModal && (

@@ -1,73 +1,141 @@
-// Simple Character Card import utilities
-// Only extracts: name, description, firstMessage, scenario
+// Character card import and export (SillyTavern card V1 and V2).
 
-import { Character, Message, GlobalInstructions, CharacterBook } from "./types";
+import { Character, Message, GlobalInstructions, CharacterBook, CharacterBookEntry } from "./types";
 import { replaceMacrosSimple } from "@/components/chat/utils/macroUtils";
 
 // Generate a unique ID
 export const generateId = (): string => {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 };
 
-// Parse character card JSON (simplified - only extracts basic fields)
+const str = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() ? value : undefined;
+
+const strings = (value: unknown): string[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const list = value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim());
+  return list.length ? list : undefined;
+};
+
+const POSITIONS = new Set(["before_char", "after_char", "before_example", "after_example"]);
+
+/** Reads a card's character_book (snake_case, V2 spec) into the app's lorebook shape. */
+export const parseCharacterBook = (value: unknown): CharacterBook | undefined => {
+  if (!value || typeof value !== "object") return undefined;
+  const book = value as Record<string, unknown>;
+  if (!Array.isArray(book.entries)) return undefined;
+  const entries: CharacterBookEntry[] = book.entries
+    .filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
+    .map((e, index) => ({
+      id: typeof e.id === "number" ? e.id : index,
+      keys: strings(e.keys) ?? [],
+      secondaryKeys: strings(e.secondary_keys ?? e.secondaryKeys),
+      content: typeof e.content === "string" ? e.content : "",
+      enabled: e.enabled !== false,
+      insertionOrder: typeof (e.insertion_order ?? e.insertionOrder) === "number" ? ((e.insertion_order ?? e.insertionOrder) as number) : index,
+      caseSensitive: typeof (e.case_sensitive ?? e.caseSensitive) === "boolean" ? ((e.case_sensitive ?? e.caseSensitive) as boolean) : undefined,
+      name: str(e.name),
+      priority: typeof e.priority === "number" ? e.priority : undefined,
+      position: typeof e.position === "string" && POSITIONS.has(e.position) ? (e.position as CharacterBookEntry["position"]) : undefined,
+      constant: typeof e.constant === "boolean" ? e.constant : undefined,
+      comment: str(e.comment),
+    }))
+    .filter((e) => e.content.trim() || e.keys.length);
+  if (!entries.length) return undefined;
+  return {
+    entries,
+    scanDepth: typeof (book.scan_depth ?? book.scanDepth) === "number" ? ((book.scan_depth ?? book.scanDepth) as number) : undefined,
+    tokenBudget: typeof (book.token_budget ?? book.tokenBudget) === "number" ? ((book.token_budget ?? book.tokenBudget) as number) : undefined,
+    recursiveScanning: typeof (book.recursive_scanning ?? book.recursiveScanning) === "boolean" ? ((book.recursive_scanning ?? book.recursiveScanning) as boolean) : undefined,
+  };
+};
+
+/**
+ * Parses a V1 (flat) or V2 ({ spec, data }) character card. Keeps every field
+ * the app uses: personality goes under the description because the app has
+ * one description field.
+ */
 export const parseSillyTavernCard = (json: unknown): Character | null => {
-  try {
-    const card = json as Record<string, unknown>;
+  if (!json || typeof json !== "object") return null;
+  const card = json as Record<string, unknown>;
+  const data = (card.spec === "chara_card_v2" || card.spec === "chara_card_v3") && card.data && typeof card.data === "object"
+    ? (card.data as Record<string, unknown>)
+    : card;
+  const name = str(data.name);
+  if (!name) return null;
 
-    // Handle V2 format (has data field)
-    if (card.spec === "chara_card_v2" && card.data) {
-      const data = card.data as Record<string, unknown>;
-      return {
-        id: generateId(),
-        name: typeof data.name === "string" ? data.name : "Unknown Character",
-        description: typeof data.description === "string" ? data.description : "",
-        firstMessage: typeof data.first_mes === "string" ? data.first_mes : "Hello!",
-        scenario: typeof data.scenario === "string" ? data.scenario : undefined,
-        systemPrompt: typeof data.system_prompt === "string" ? data.system_prompt : undefined,
-        postHistoryInstructions: typeof data.post_history_instructions === "string" ? data.post_history_instructions : undefined,
-        mesExample: typeof data.mes_example === "string" ? data.mes_example : undefined,
-        alternateGreetings: Array.isArray(data.alternate_greetings) ? data.alternate_greetings.filter((g): g is string => typeof g === "string") : undefined,
-        createdAt: Date.now(),
-      };
-    }
+  const description = str(data.description) ?? "";
+  const personality = str(data.personality);
+  return {
+    id: generateId(),
+    name: name.trim(),
+    description: personality && !description.includes(personality)
+      ? `${description}${description ? "\n\n" : ""}Personality: ${personality}`
+      : description,
+    firstMessage: str(data.first_mes) ?? "",
+    scenario: str(data.scenario),
+    systemPrompt: str(data.system_prompt),
+    postHistoryInstructions: str(data.post_history_instructions),
+    mesExample: str(data.mes_example),
+    creatorNotes: str(data.creator_notes),
+    tags: strings(data.tags),
+    alternateGreetings: strings(data.alternate_greetings),
+    characterBook: parseCharacterBook(data.character_book),
+    createdAt: Date.now(),
+  };
+};
 
-    // Handle V1 format (flat structure)
-    if (typeof card.name === "string") {
-      return {
-        id: generateId(),
-        name: card.name,
-        description: typeof card.description === "string" ? card.description : "",
-        firstMessage: typeof card.first_mes === "string" ? card.first_mes : "Hello!",
-        scenario: typeof card.scenario === "string" ? card.scenario : undefined,
-        systemPrompt: typeof card.system_prompt === "string" ? card.system_prompt : undefined,
-        postHistoryInstructions: typeof card.post_history_instructions === "string" ? card.post_history_instructions : undefined,
-        mesExample: typeof card.mes_example === "string" ? card.mes_example : undefined,
-        alternateGreetings: Array.isArray(card.alternate_greetings) ? card.alternate_greetings.filter((g): g is string => typeof g === "string") : undefined,
-        createdAt: Date.now(),
-      };
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
+/** A V2 character card as JSON text, readable by SillyTavern and by this app. */
+export const exportToSillyTavern = (character: Character): string => {
+  const book = character.characterBook?.entries.length
+    ? {
+        scan_depth: character.characterBook.scanDepth,
+        token_budget: character.characterBook.tokenBudget,
+        recursive_scanning: character.characterBook.recursiveScanning,
+        extensions: {},
+        entries: character.characterBook.entries.map((e, index) => ({
+          id: e.id ?? index,
+          keys: e.keys,
+          secondary_keys: e.secondaryKeys ?? [],
+          content: e.content,
+          extensions: e.extensions ?? {},
+          enabled: e.enabled,
+          insertion_order: e.insertionOrder,
+          case_sensitive: e.caseSensitive,
+          name: e.name ?? "",
+          priority: e.priority,
+          position: e.position,
+          constant: e.constant,
+          comment: e.comment ?? "",
+        })),
+      }
+    : undefined;
+  const card = {
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: {
+      name: character.name,
+      description: character.description,
+      personality: "",
+      scenario: character.scenario ?? "",
+      first_mes: character.firstMessage,
+      mes_example: character.mesExample ?? "",
+      creator_notes: character.creatorNotes ?? "",
+      system_prompt: character.systemPrompt ?? "",
+      post_history_instructions: character.postHistoryInstructions ?? "",
+      alternate_greetings: character.alternateGreetings ?? [],
+      tags: character.tags ?? [],
+      creator: "",
+      character_version: "",
+      character_book: book,
+      extensions: {},
+    },
+  };
+  return JSON.stringify(card, null, 2);
 };
 
 // Validate if JSON is a valid character card
-export const isValidSillyTavernCard = (json: unknown): boolean => {
-  if (!json || typeof json !== "object") return false;
-
-  const card = json as Record<string, unknown>;
-
-  // V2 format check
-  if (card.spec === "chara_card_v2" && card.data) {
-    const data = card.data as Record<string, unknown>;
-    return typeof data.name === "string";
-  }
-
-  // V1 format check
-  return typeof card.name === "string";
-};
+export const isValidSillyTavernCard = (json: unknown): boolean => parseSillyTavernCard(json) !== null;
 
 // Read and parse JSON file
 export const readCharacterFile = async (
@@ -103,18 +171,6 @@ export const readCharacterFile = async (
 
     reader.readAsText(file);
   });
-};
-
-// Convert Character to simple format for export
-export const exportToSillyTavern = (character: Character): string => {
-  const card = {
-    name: character.name,
-    description: character.description,
-    first_mes: character.firstMessage,
-    scenario: character.scenario,
-  };
-
-  return JSON.stringify(card, null, 2);
 };
 
 // Scan messages for lorebook keyword matches
