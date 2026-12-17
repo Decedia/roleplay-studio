@@ -1360,6 +1360,12 @@ export default function Chat() {
 
   // VN segment editing state
   
+  // False until saved data has been read into state. Saving waits for it:
+  // the save effects also run on the first render, with empty defaults, and
+  // if the page failed or reloaded before the loaded data arrived those
+  // defaults replaced what was saved (API keys, characters, settings).
+  const [storageLoaded, setStorageLoaded] = useState(false);
+
   // Load data from localStorage on mount
   useEffect(() => {
     const storedPersonas = localStorage.getItem(PERSONAS_KEY);
@@ -1521,23 +1527,22 @@ export default function Chat() {
   
   // Save generator sessions to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(GENERATOR_SESSIONS_KEY, JSON.stringify(generatorSessions));
-  }, [generatorSessions]);
+  }, [generatorSessions, storageLoaded]);
 
 
   // Save personas to localStorage
   useEffect(() => {
-    if (personas.length > 0 || localStorage.getItem(PERSONAS_KEY)) {
-      safeLocalStorageSetItem(PERSONAS_KEY, JSON.stringify(personas));
-    }
-  }, [personas]);
+    if (!storageLoaded) return;
+    safeLocalStorageSetItem(PERSONAS_KEY, JSON.stringify(personas));
+  }, [personas, storageLoaded]);
 
   // Save characters to localStorage
   useEffect(() => {
-    if (characters.length > 0 || localStorage.getItem(CHARACTERS_KEY)) {
-      safeLocalStorageSetItem(CHARACTERS_KEY, JSON.stringify(characters));
-    }
-  }, [characters]);
+    if (!storageLoaded) return;
+    safeLocalStorageSetItem(CHARACTERS_KEY, JSON.stringify(characters));
+  }, [characters, storageLoaded]);
 
   // Save conversations to IndexedDB. Only chats that changed are written.
   const savedConversationsRef = useRef(new Map<string, Conversation>());
@@ -1553,18 +1558,21 @@ export default function Chat() {
 
   // Save global instructions to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(GLOBAL_INSTRUCTIONS_KEY, JSON.stringify(globalInstructions));
-  }, [globalInstructions]);
+  }, [globalInstructions, storageLoaded]);
 
   // Save instruction presets to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(INSTRUCTION_PRESETS_KEY, JSON.stringify(instructionPresets));
-  }, [instructionPresets]);
+  }, [instructionPresets, storageLoaded]);
 
-  // Save generator sessions to localStorage
+  // Save global settings to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(GLOBAL_SETTINGS_KEY, JSON.stringify(globalSettings));
-  }, [globalSettings]);
+  }, [globalSettings, storageLoaded]);
   
   // Load provider configs from localStorage
   useEffect(() => {
@@ -1679,22 +1687,27 @@ export default function Chat() {
       }
     };
     loadProviderConfigs();
+    // Runs after the other load effects, in the same commit as their data.
+    setStorageLoaded(true);
   }, []);
   
   // Save provider configs to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(PROVIDER_CONFIGS_KEY, JSON.stringify(providerConfigs));
-  }, [providerConfigs]);
+  }, [providerConfigs, storageLoaded]);
 
   // Save active provider to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(ACTIVE_PROVIDER_KEY, activeProvider);
-  }, [activeProvider]);
+  }, [activeProvider, storageLoaded]);
 
   // Save connection status to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(CONNECTION_STATUS_KEY, JSON.stringify(connectionStatus));
-  }, [connectionStatus]);
+  }, [connectionStatus, storageLoaded]);
 
   // Auto-reconnect on initial load using saved provider/profile/model
   const hasAutoConnectedRef = useRef(false);
@@ -1719,8 +1732,9 @@ export default function Chat() {
 
   // Save auto-export settings to localStorage
   useEffect(() => {
+    if (!storageLoaded) return;
     safeLocalStorageSetItem(AUTO_EXPORT_KEY, JSON.stringify(autoExport));
-  }, [autoExport]);
+  }, [autoExport, storageLoaded]);
   
   // Auto-export timer. The timer calls the latest export function, so each
   // backup has the data as it is now, not as it was when the timer started.
