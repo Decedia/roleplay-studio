@@ -138,6 +138,9 @@ export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRena
                     </span>
                     <span className="min-w-0 flex-1 lg:w-full">
                       <span className="block font-story text-[19px] lg:text-[21px] leading-snug text-fg truncate">{storyTitle(row)}</span>
+                      {row.conversation.branchOf && (
+                        <span className="block font-mono text-[11px] text-fg-muted truncate mt-0.5">Branch of {row.conversation.branchOf.title}</span>
+                      )}
                       <span className="block text-[13.5px] text-fg-muted truncate mt-0.5 lg:mt-2">{row.preview || "No lines yet"}</span>
                     </span>
                     <span className="lg:hidden font-mono text-[11px] text-fg-muted flex-shrink-0">{formatTime(row.conversation.updatedAt)}</span>

@@ -125,6 +125,8 @@ export interface Conversation {
   // Summarization fields
   summaryMemory?: string; // Compressed past context from summarization
   lastSummarizedIndex?: number; // Index of last message included in summary
+  /** The story this one was branched from, by "Branch from here". */
+  branchOf?: { id: string; title: string };
 }
 
 // Generator conversation (standalone session for character generation)
