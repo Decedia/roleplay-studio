@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { parseRoleplayText, getSegmentClasses } from "@/lib/text-formatter";
+import { SafeHtml } from "@/lib/html-render";
 import { CollapsibleTagSection } from "./CollapsibleTagSection";
 
 interface FormattedTextProps {
@@ -68,6 +69,8 @@ export function FormattedText({ content }: FormattedTextProps) {
                 <code>{segment.content}</code>
               </pre>
             );
+          case "html":
+            return <SafeHtml key={key} html={segment.content} block={segment.block} />;
           case "collapsible":
             return (
               <CollapsibleTagSection 

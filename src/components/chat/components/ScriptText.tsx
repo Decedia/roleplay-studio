@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, type ReactNode } from "react";
 import { parseRoleplayText, type TextSegment } from "@/lib/text-formatter";
+import { SafeHtml, richInline } from "@/lib/html-render";
 import { CollapsibleTagSection } from "./CollapsibleTagSection";
 
 /*
@@ -85,7 +86,7 @@ export function scriptBlocks(text: string): Block[] {
     paragraphs.push([]);
   };
   for (const segment of parseRoleplayText(text)) {
-    if (BLOCK_SEGMENTS.has(segment.type)) {
+    if (BLOCK_SEGMENTS.has(segment.type) || (segment.type === "html" && segment.block)) {
       flush();
       blocks.push({ kind: "block", segment });
       continue;
@@ -116,13 +117,13 @@ function trimEnds(segments: TextSegment[]): TextSegment[] {
 function renderInline(segment: TextSegment, key: number, inSpeech: boolean): ReactNode {
   switch (segment.type) {
     case "dialogue":
-      return <span key={key} className="text-fg">&ldquo;{segment.content}&rdquo;</span>;
+      return <span key={key} className="text-fg">&ldquo;{richInline(segment.content)}&rdquo;</span>;
     case "action":
-      return <em key={key} className="text-fg-muted">{segment.content}</em>;
+      return <em key={key} className="text-fg-muted">{richInline(segment.content)}</em>;
     case "thought":
-      return <em key={key} className="text-[#6B4FB3]">{segment.content}</em>;
+      return <em key={key} className="text-[#6B4FB3]">{richInline(segment.content)}</em>;
     case "bold":
-      return <strong key={key} className="font-semibold text-fg">{segment.content}</strong>;
+      return <strong key={key} className="font-semibold text-fg">{richInline(segment.content)}</strong>;
     case "sfx":
       return (
         <span key={key} className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-pen border border-[#EBC3BE] rounded-md px-1.5 py-0.5 align-[2px] not-italic">
@@ -137,6 +138,8 @@ function renderInline(segment: TextSegment, key: number, inSpeech: boolean): Rea
       );
     case "code":
       return <code key={key} className="font-mono text-[0.85em] bg-sunken rounded px-1">{segment.content}</code>;
+    case "html":
+      return <SafeHtml key={key} html={segment.content} />;
     default:
       // Plain text inside a speech paragraph ("she says") is quieter than the speech.
       return <span key={key} className={inSpeech ? "text-fg-muted" : undefined}>{segment.content}</span>;
@@ -182,7 +185,7 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
       style={{ background: `${color}1F` }}
     >
       {name && <div className="font-sans text-[12px] font-semibold mb-0.5" style={{ color }}>{name}</div>}
-      {text}
+      {richInline(text)}
       {pen}
     </div>
   );
@@ -195,13 +198,18 @@ function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
     <div className="self-end max-w-[88%] rounded-[18px_4px_18px_18px] px-3.5 py-2 bg-you text-white text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
       {blocks.map((block, i) =>
         block.kind === "block" ? (
-          <pre key={i} className="font-mono text-sm whitespace-pre-wrap m-0">{block.segment.content}</pre>
+          block.segment.type === "html" ? (
+            <SafeHtml key={i} html={block.segment.content} block />
+          ) : (
+            <pre key={i} className="font-mono text-sm whitespace-pre-wrap m-0">{block.segment.content}</pre>
+          )
         ) : (
           <p key={i} className="m-0 whitespace-pre-wrap">
             {block.segments.map((s, k) =>
-              s.type === "dialogue" ? <span key={k}>&ldquo;{s.content}&rdquo;</span>
-              : s.type === "action" || s.type === "thought" ? <em key={k} className="text-white/85">{s.content}</em>
+              s.type === "dialogue" ? <span key={k}>&ldquo;{richInline(s.content)}&rdquo;</span>
+              : s.type === "action" || s.type === "thought" ? <em key={k} className="text-white/85">{richInline(s.content)}</em>
               : s.type === "bold" ? <strong key={k}>{s.content}</strong>
+              : s.type === "html" ? <SafeHtml key={k} html={s.content} />
               : <span key={k}>{s.content}</span>
             )}
             {i === blocks.length - 1 && pen}
@@ -278,6 +286,7 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
               const isLast = streaming && partIndex === parts.length - 1 && i === blocks.length - 1;
               const pen = isLast ? penMark : null;
               if (block.kind === "block") {
+                if (block.segment.type === "html") return <SafeHtml key={i} html={block.segment.content} block />;
                 return block.segment.type === "collapsible" ? (
                   <CollapsibleTagSection key={i} tagName={block.segment.tagName || "tag"} content={block.segment.content} />
                 ) : (

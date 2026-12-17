@@ -34,6 +34,7 @@ import { CharacterBook, ProviderProfile, GeneratorConversation, Instruction, Ins
 import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/components/chat/utils/macroUtils";
 
 // Import from modular chat structure
+import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
 import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
 import { Sheet } from "@/components/app/Sheet";
 import { Avatar } from "@/components/app/Avatar";
@@ -758,7 +759,8 @@ function extractAllTags(content: string): Array<{ tagName: string; content: stri
   while ((match = regex.exec(content)) !== null) {
     const tagName = match[1].toLowerCase();
     const tagContent = match[2].trim();
-    if (tagName !== "think" && tagContent) {
+    // Real HTML (<b>, <div>) is drawn in the message itself; <script> and the like are never shown.
+    if (tagName !== "think" && !HTML_TAGS.has(tagName) && !DROP_WITH_CONTENT.has(tagName) && tagContent) {
       tags.push({ tagName, content: tagContent });
     }
   }

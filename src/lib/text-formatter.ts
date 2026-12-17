@@ -1,6 +1,8 @@
 // Text formatting utility for roleplay chat messages
 // Parses common roleplay text conventions and applies styling
 
+import { matchHtmlAt } from "./html-render";
+
 export type TextSegmentType = 
   | "sfx"           // [SFX: BANG!] - sound effect
   | "action"        // *action* or _action_ - italic
@@ -11,12 +13,15 @@ export type TextSegmentType =
   | "ooc"           // ((OOC)) - out of character
   | "code"          // `code` - inline code
   | "codeblock"     // ```code``` - multi-line code block
-  | "collapsible";  // <tag>content</tag> - collapsible section
+  | "collapsible"   // <tag>content</tag> - collapsible section
+  | "html";         // <div style="...">...</div> - real HTML, rendered by SafeHtml
 
 export interface TextSegment {
   type: TextSegmentType;
   content: string;
   tagName?: string; // For collapsible tags, stores the tag name
+  /** For html: a block element (div, table, details) rather than inline (b, span). */
+  block?: boolean;
 }
 
 /**
@@ -37,7 +42,6 @@ export function parseRoleplayText(text: string): TextSegment[] {
   
   // Combined regex pattern for all formats
   // Order matters: more specific patterns first
-  // Note: HTML tags are handled separately via containsHtmlTags() check above
   const patterns = [
     // Collapsible tag with <tag>content</tag> (must come before other patterns)
     { regex: /^<(\w+)>([\s\S]*?)<\/\1>/, type: "collapsible" as TextSegmentType },
@@ -63,6 +67,14 @@ export function parseRoleplayText(text: string): TextSegment[] {
   
   while (remaining.length > 0) {
     let matched = false;
+
+    // Real HTML tags (<div>, <b>, <table>...) come before <custom> collapsible tags.
+    const html = remaining[0] === "<" ? matchHtmlAt(remaining) : null;
+    if (html) {
+      segments.push({ type: "html", content: html.html, tagName: html.tag, block: html.block });
+      remaining = remaining.slice(html.html.length);
+      continue;
+    }
     
     // Try each pattern
     for (const { regex, type } of patterns) {
@@ -121,7 +133,7 @@ function mergeAdjacentSegments(segments: TextSegment[]): TextSegment[] {
   let current = segments[0];
   
   for (let i = 1; i < segments.length; i++) {
-    if (segments[i].type === current.type) {
+    if (segments[i].type === current.type && current.type !== "html") {
       current = { ...current, content: current.content + segments[i].content };
     } else {
       merged.push(current);
@@ -158,6 +170,8 @@ export function getSegmentClasses(type: TextSegmentType): string {
     case "collapsible":
       // Collapsible tag - will be rendered as collapsible section
       return "block";
+    case "html":
+      return "";
     case "narration":
     default:
       return `${baseClasses} text-fg-soft`;

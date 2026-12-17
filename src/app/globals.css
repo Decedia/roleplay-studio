@@ -226,3 +226,29 @@ img, video {
     @apply font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-fg-muted;
   }
 }
+
+/* HTML that a reply carries (status boxes, tables, <details>), rebuilt by SafeHtml. */
+@layer components {
+  .rich-html { overflow-wrap: anywhere; }
+  div.rich-html { white-space: normal; max-width: 100%; overflow-x: auto; font-size: 16px; line-height: 1.55; color: var(--color-fg-soft); }
+  .rich-html p { margin: 0.4em 0; }
+  .rich-html h1, .rich-html h2, .rich-html h3, .rich-html h4, .rich-html h5, .rich-html h6 { font-weight: 600; color: var(--color-fg); margin: 0.5em 0 0.25em; line-height: 1.3; }
+  .rich-html h1 { font-size: 1.4em; }
+  .rich-html h2 { font-size: 1.25em; }
+  .rich-html h3 { font-size: 1.1em; }
+  .rich-html ul { list-style: disc; padding-left: 1.4em; margin: 0.4em 0; }
+  .rich-html ol { list-style: decimal; padding-left: 1.4em; margin: 0.4em 0; }
+  .rich-html table { border-collapse: collapse; margin: 0.5em 0; font-size: 15px; }
+  .rich-html th, .rich-html td { border: 1px solid var(--color-line-strong); padding: 4px 10px; text-align: left; vertical-align: top; }
+  .rich-html th { background: var(--color-sunken); font-weight: 600; color: var(--color-fg); }
+  .rich-html hr { border: 0; border-top: 1px solid var(--color-line-strong); margin: 0.75em 0; }
+  .rich-html blockquote { border-left: 3px solid var(--color-line-strong); padding-left: 0.8em; color: var(--color-fg-muted); margin: 0.4em 0; }
+  .rich-html details { border: 1px solid var(--color-line); border-radius: 10px; padding: 6px 12px; margin: 0.4em 0; background: var(--color-raised); }
+  .rich-html summary { cursor: pointer; font-weight: 600; color: var(--color-fg); }
+  .rich-html pre, .rich-html code, .rich-html kbd { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.88em; }
+  .rich-html pre { white-space: pre-wrap; background: var(--color-sunken); border-radius: 8px; padding: 8px 10px; }
+  .rich-html mark { background: #FCEFB4; color: inherit; padding: 0 2px; border-radius: 2px; }
+  .rich-html u, .rich-html ins { text-decoration: underline; }
+  .rich-html s, .rich-html del { text-decoration: line-through; }
+  .rich-html small { font-size: 0.85em; }
+}
