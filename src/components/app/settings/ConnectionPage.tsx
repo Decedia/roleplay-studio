@@ -22,15 +22,22 @@ const BLURBS: Record<LLMProviderType, string> = {
   "custom-openai": "Any OpenAI-compatible address",
 };
 
-const KEY_LINKS: Partial<Record<LLMProviderType, { href: string; label: string }>> = {
-  "open-router": { href: "https://openrouter.ai/settings/keys", label: "openrouter.ai/settings/keys" },
-  "google-ai-studio": { href: "https://aistudio.google.com/apikey", label: "aistudio.google.com/apikey" },
-  groq: { href: "https://console.groq.com/keys", label: "console.groq.com/keys" },
-  "nvidia-nim": { href: "https://build.nvidia.com/", label: "build.nvidia.com" },
-  "kobold-horde": { href: "https://aihorde.net/register", label: "aihorde.net/register" },
-  cohere: { href: "https://dashboard.cohere.com/api-keys", label: "dashboard.cohere.com/api-keys" },
-  stepfun: { href: "https://platform.stepfun.ai/interface-key", label: "platform.stepfun.ai/interface-key" },
+/** Where to get a key (or the program, for Ollama). Custom addresses have none. */
+const KEY_LINKS: Partial<Record<LLMProviderType, { href: string; button: string }>> = {
+  "open-router": { href: "https://openrouter.ai/settings/keys", button: "Get API key" },
+  "google-ai-studio": { href: "https://aistudio.google.com/apikey", button: "Get API key" },
+  groq: { href: "https://console.groq.com/keys", button: "Get API key" },
+  "nvidia-nim": { href: "https://build.nvidia.com/settings/api-keys", button: "Get API key" },
+  "kobold-horde": { href: "https://aihorde.net/register", button: "Get API key" },
+  cohere: { href: "https://dashboard.cohere.com/api-keys", button: "Get API key" },
+  stepfun: { href: "https://platform.stepfun.ai/interface-key", button: "Get API key" },
+  "google-vertex": { href: "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/api-keys", button: "How to get a key" },
+  ollama: { href: "https://ollama.com/download", button: "Download Ollama" },
 };
+
+const ExternalIcon = () => (
+  <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+);
 
 const OLLAMA_PRESETS = [
   { label: "Ollama on this computer", value: "http://localhost:11434/v1" },
@@ -109,14 +116,7 @@ export function ConnectionPage(props: ConnectionPageProps) {
   const keyField = (placeholder: string) => (
     <Field
       label={editing === "kobold-horde" ? "API key (optional)" : "API key"}
-      hint={
-        <>
-          {editing === "kobold-horde" && "Without a key you wait behind everyone else. "}
-          {KEY_LINKS[editing] && (
-            <>Get one at <a className="text-pen underline" href={KEY_LINKS[editing]!.href} target="_blank" rel="noopener noreferrer">{KEY_LINKS[editing]!.label}</a></>
-          )}
-        </>
-      }
+      hint={editing === "kobold-horde" ? "Without a key you wait behind everyone else." : undefined}
     >
       <input type="password" autoComplete="off" value={profile?.apiKey ?? ""} onChange={(e) => updateProfile({ apiKey: e.target.value })} placeholder={placeholder} className={`${inputClass} ${profile?.apiKey ? "font-mono" : ""}`} />
     </Field>
@@ -206,6 +206,18 @@ export function ConnectionPage(props: ConnectionPageProps) {
           </button>
         </div>
 
+        {KEY_LINKS[editing] && (
+          <a
+            href={KEY_LINKS[editing]!.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-quiet h-11 px-4 self-start inline-flex items-center gap-2 no-underline"
+          >
+            {KEY_LINKS[editing]!.button}
+            <ExternalIcon />
+          </a>
+        )}
+
         {fields()}
 
         {status?.message && status.status !== "connected" && (
@@ -244,17 +256,31 @@ export function ConnectionPage(props: ConnectionPageProps) {
       <SectionLabel>Other services</SectionLabel>
       <Card className="overflow-hidden">
         {AVAILABLE_PROVIDERS.filter((p) => p.id !== editing).map((p) => (
-          <button key={p.id} onClick={() => setEditing(p.id)} className="w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 text-left border-b border-line last:border-b-0 hover:bg-sunken/60">
-            <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-medium text-fg">{p.name}</span>
-              <span className="block text-[12.5px] text-fg-muted">{BLURBS[p.id]}</span>
-            </span>
-            {p.id === activeProvider && connectionStatus[p.id]?.status === "connected" ? (
-              <span className="text-[12px] font-semibold text-ok">● In use</span>
-            ) : (
-              <Chevron />
+          <div key={p.id} className="flex items-center border-b border-line last:border-b-0">
+            <button onClick={() => setEditing(p.id)} className="flex-1 min-w-0 min-h-[60px] flex items-center gap-3 pl-4 pr-2 py-2.5 text-left hover:bg-sunken/60">
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-medium text-fg">{p.name}</span>
+                <span className="block text-[12.5px] text-fg-muted">{BLURBS[p.id]}</span>
+              </span>
+              {p.id === activeProvider && connectionStatus[p.id]?.status === "connected" ? (
+                <span className="text-[12px] font-semibold text-ok">● In use</span>
+              ) : (
+                <Chevron />
+              )}
+            </button>
+            {KEY_LINKS[p.id] && (
+              <a
+                href={KEY_LINKS[p.id]!.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mr-3 h-9 px-3 rounded-full border border-line-strong flex items-center gap-1.5 text-[12.5px] font-semibold text-fg-soft hover:bg-sunken flex-shrink-0 no-underline"
+                aria-label={`${KEY_LINKS[p.id]!.button} for ${p.name} (opens a new tab)`}
+              >
+                {p.id === "ollama" ? "Download" : p.id === "google-vertex" ? "Guide" : "Get key"}
+                <ExternalIcon />
+              </a>
             )}
-          </button>
+          </div>
         ))}
       </Card>
 
