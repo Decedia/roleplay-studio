@@ -1509,15 +1509,15 @@ export default function Chat() {
     loadedPresets = loadedPresets.map(p =>
       p.id === DEFAULT_INSTRUCTION_PRESET.id ? { ...p, instructions: upgradeDefaultInstructions(p.instructions) ?? [] } : p
     );
-    // Add the built-in preset once. If the user has no instructions yet, start
-    // them on it.
+    // The built-in style is always in the list: it can't be deleted, and if
+    // an older version or a lost save removed it, it comes back here. On the
+    // first visit, a user with no instructions starts on it.
     let parts = loadedInstructions.instructions;
     let activeStyleId = loadedInstructions.activeStyleId;
+    if (!loadedPresets.some(p => p.id === DEFAULT_INSTRUCTION_PRESET.id)) {
+      loadedPresets = [DEFAULT_INSTRUCTION_PRESET, ...loadedPresets];
+    }
     if (!localStorage.getItem(DEFAULT_PRESET_SEEDED_KEY)) {
-      loadedPresets = [
-        DEFAULT_INSTRUCTION_PRESET,
-        ...loadedPresets.filter(p => p.id !== DEFAULT_INSTRUCTION_PRESET.id),
-      ];
       safeLocalStorageSetItem(DEFAULT_PRESET_SEEDED_KEY, "1");
       if (parts.length === 0) {
         parts = DEFAULT_INSTRUCTION_PRESET.instructions.map(i => ({ ...i }));
@@ -3233,8 +3233,15 @@ if (modelsResult.models.length > 0) {
   const renameStyle = (id: string, name: string) =>
     setInstructionPresets(prev => prev.map(p => p.id === id ? { ...p, name, updatedAt: Date.now() } : p));
   const deleteStyle = (id: string) => {
+    if (id === DEFAULT_INSTRUCTION_PRESET.id) return;
     setInstructionPresets(prev => prev.filter(p => p.id !== id));
     if (id === activeStyleId) selectStyle(null);
+  };
+  /** Puts the built-in style's parts back to how the app ships them. */
+  const resetBuiltInStyle = () => {
+    const parts = DEFAULT_INSTRUCTION_PRESET.instructions.map(i => ({ ...i }));
+    setInstructionPresets(prev => prev.map(p => p.id === DEFAULT_INSTRUCTION_PRESET.id ? { ...DEFAULT_INSTRUCTION_PRESET, instructions: parts, updatedAt: Date.now() } : p));
+    if (activeStyleId === DEFAULT_INSTRUCTION_PRESET.id) setGlobalInstructions(prev => ({ ...prev, instructions: parts.map(i => ({ ...i })) }));
   };
   const exportStyle = (id: string) => {
     const style = instructionPresets.find(p => p.id === id);
@@ -3632,6 +3639,8 @@ if (modelsResult.models.length > 0) {
               onCreate={createStyle}
               onRename={renameStyle}
               onDelete={deleteStyle}
+              builtInId={DEFAULT_INSTRUCTION_PRESET.id}
+              onResetBuiltIn={resetBuiltInStyle}
               onExport={exportStyle}
               importSlot={<StyleImportButton existingNames={instructionPresets.map(p => p.name)} onImport={(name, parts) => { void saveSettingsPoint("Before a style import").catch(() => {}); createStyle(name, parts); }} />}
               otherPrompts={[

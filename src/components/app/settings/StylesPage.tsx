@@ -42,6 +42,9 @@ interface StylesPageProps {
   onCreate: (name: string, parts: Instruction[]) => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
+  /** The app's own style: it can be reset but not deleted. */
+  builtInId: string;
+  onResetBuiltIn: () => void;
   onExport: (id: string) => void;
   /** Import button and its result notes; filled by the SillyTavern importer. */
   importSlot?: ReactNode;
@@ -91,7 +94,7 @@ export function StylesPage(props: StylesPageProps) {
                 <span className={`w-5 h-5 rounded-full border-2 flex-shrink-0 ${on ? "border-fg bg-fg shadow-[inset_0_0_0_4px_var(--color-raised)]" : "border-line-strong"}`} aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="block font-story text-[17px] text-fg truncate">{s.name}</span>
-                  <span className="block text-[12.5px] text-fg-muted">{s.instructions.length === 1 ? "1 part" : `${s.instructions.length} parts`}</span>
+                  <span className="block text-[12.5px] text-fg-muted">{s.id === props.builtInId ? "Built in · " : ""}{s.instructions.length === 1 ? "1 part" : `${s.instructions.length} parts`}</span>
                 </span>
               </button>
               <button onClick={() => setMenuFor(s.id)} className="w-11 h-11 mr-1 rounded-xl text-fg-muted hover:bg-sunken flex items-center justify-center" aria-label={`More for ${s.name}`}>
@@ -184,7 +187,11 @@ export function StylesPage(props: StylesPageProps) {
           <SheetRow icon={<PenIcon />} title="Rename" onClick={() => { setRenaming({ id: menuStyle.id, name: menuStyle.name }); setMenuFor(null); }} />
           <SheetRow icon={<CopyIcon />} title="Make a copy" onClick={() => { props.onCreate(`${menuStyle.name} copy`, menuStyle.instructions.map((p) => ({ ...p, id: newPartId() }))); setMenuFor(null); }} />
           <SheetRow icon={<DownIcon />} title="Export" hint="Save as a file to share or keep" onClick={() => { props.onExport(menuStyle.id); setMenuFor(null); }} />
-          <SheetRow icon={<BinIcon />} title="Delete" danger onClick={() => { props.onDelete(menuStyle.id); setMenuFor(null); }} />
+          {menuStyle.id === props.builtInId ? (
+            <SheetRow icon={<ResetIcon />} title="Reset to original" hint="Undo your edits to this style. It can't be deleted." onClick={() => { props.onResetBuiltIn(); setMenuFor(null); }} />
+          ) : (
+            <SheetRow icon={<BinIcon />} title="Delete" danger onClick={() => { props.onDelete(menuStyle.id); setMenuFor(null); }} />
+          )}
         </Sheet>
       )}
 
@@ -221,3 +228,4 @@ const PenIcon = () => icon("M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4");
 const CopyIcon = () => icon("M8 8h11v11H8zM5 16V5h11");
 const DownIcon = () => icon("M12 4v11m-5-5 5 5 5-5M5 20h14");
 const BinIcon = () => icon("M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12");
+const ResetIcon = () => icon("M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4");
