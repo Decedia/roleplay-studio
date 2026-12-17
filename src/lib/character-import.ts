@@ -256,7 +256,9 @@ export const buildFullSystemPrompt = (
   personaDescription: string,
   messages: Message[],
   globalInstructions?: GlobalInstructions,
-  summaryMemory?: string
+  summaryMemory?: string,
+  /** Group scene: the other characters, and who replies next (unset: anyone). */
+  group?: { others: Character[]; nextName?: string }
 ): {
   systemPrompt: string;
   characterContext: Message;
@@ -264,6 +266,13 @@ export const buildFullSystemPrompt = (
   afterContextInstructions: Message[];
   inlineInstructions: Array<{ message: Message; index: number }>;
 } => {
+  const others = group?.others ?? [];
+  const cast = [character, ...others];
+  const isGroup = others.length > 0;
+  const castNames = cast.map((c) => c.name);
+  const namesText = castNames.length > 1 ? `${castNames.slice(0, -1).join(", ")} and ${castNames[castNames.length - 1]}` : character.name;
+  // In instructions {{char}} means everyone the model plays.
+  const charLabel = isGroup ? namesText : character.name;
   const formattingSections: string[] = [];
   const contextSections: string[] = [];
   const instructionSections: string[] = [];
@@ -289,7 +298,7 @@ export const buildFullSystemPrompt = (
     for (const instruction of sortedInstructions) {
       const msg: Message = {
         role: instruction.role,
-        content: replaceMacrosSimple(instruction.content, personaName, character.name),
+        content: replaceMacrosSimple(instruction.content, personaName, charLabel),
       };
 
       if (instruction.position === "before_context") {
@@ -312,8 +321,13 @@ export const buildFullSystemPrompt = (
   // Character cards use {{char}} and {{user}}; the model must see real names.
   const fill = (text: string) => replaceMacrosSimple(text, personaName, character.name);
 
-  // Character description
-  if (character.description) {
+  // Character description (one block per character in a group scene)
+  if (isGroup) {
+    for (const member of cast) {
+      const fillMember = (text: string) => replaceMacrosSimple(text, personaName, member.name);
+      contextSections.push(`[Character: ${member.name}]\n${member.description ? fillMember(member.description) : "(no description)"}`);
+    }
+  } else if (character.description) {
     contextSections.push(`[Character Description]\n${fill(character.description)}`);
   }
   
@@ -326,29 +340,29 @@ export const buildFullSystemPrompt = (
   contextSections.push(`[User]\nThe user is roleplaying as ${personaName}.${personaDescription ? ` ${fill(personaDescription)}` : ""}`);
   
   // Example messages (dialogue examples)
-  if (character.mesExample) {
-    const exampleText = replaceMacrosSimple(character.mesExample, personaName, character.name);
-    contextSections.push(`[Example Dialogue]\n${exampleText}`);
+  for (const member of cast) {
+    if (!member.mesExample) continue;
+    const exampleText = replaceMacrosSimple(member.mesExample, personaName, member.name);
+    contextSections.push(isGroup ? `[Example Dialogue: ${member.name}]\n${exampleText}` : `[Example Dialogue]\n${exampleText}`);
   }
   
   // Lorebook content (world knowledge) - part of context
-  if (character.characterBook) {
-    const lorebookContent = scanForLorebookEntries(
-      messages,
-      character.characterBook,
-      personaName,
-      character.name
-    );
-    
-    if (lorebookContent.length > 0) {
-      contextSections.push(`[World Knowledge]\n${lorebookContent.join("\n\n")}`);
-    }
+  const lorebookContent = cast.flatMap((member) =>
+    member.characterBook ? scanForLorebookEntries(messages, member.characterBook, personaName, member.name) : []
+  );
+  if (lorebookContent.length > 0) {
+    contextSections.push(`[World Knowledge]\n${lorebookContent.join("\n\n")}`);
   }
   
   // === MAIN TASK INSTRUCTIONS ===
   
   // Main system prompt - use character override or default
-  if (character.systemPrompt) {
+  if (isGroup) {
+    instructionSections.push(
+      `This is a group scene. You play ${namesText}, plus any minor characters the scene needs, but never ${personaName}. ` +
+        `Start each character's part on its own line with their name in double brackets, like [[${character.name}]], and use [[Narrator]] for scene description.`
+    );
+  } else if (character.systemPrompt) {
     instructionSections.push(fill(character.systemPrompt));
   } else {
     instructionSections.push(`You are ${character.name}.`);
@@ -363,6 +377,16 @@ export const buildFullSystemPrompt = (
     });
   }
   
+  // Who replies next in a group scene, read right before the reply.
+  if (isGroup) {
+    afterContextInstructions.push({
+      role: "system",
+      content: group?.nextName
+        ? `[Next reply]\nOnly ${group.nextName} replies this time. Do not write lines or actions for the other characters.`
+        : `[Next reply]\nWhoever fits the moment replies: one of ${namesText}, or several of them.`,
+    });
+  }
+
   // === NEGATIVE AND FORMATTING CONSTRAINTS (at the end) ===
   
   // Formatting instructions - ensures proper paragraph breaks and readability
