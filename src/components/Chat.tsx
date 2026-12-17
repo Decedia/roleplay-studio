@@ -35,6 +35,8 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 
 // Import from modular chat structure
 import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
+import { clearRestorePoints, listSettingsPoints, listStoryVersions, readStoredJson, restoreSettingsPoint, saveSettingsPoint, saveStoryVersion, STORY_EVERY_MS, type SettingsPoint, type StoryVersion } from "@/lib/restore-points";
+import { pointTime, StoryVersionsSheet } from "@/components/app/settings/RestorePoints";
 import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
 import { Sheet } from "@/components/app/Sheet";
 import { Avatar } from "@/components/app/Avatar";
@@ -451,6 +453,20 @@ const sameParts = (a: Instruction[], b: Instruction[]) => {
 };
 
 const GENERATOR_SESSIONS_KEY = "chat_generator_sessions";
+
+// Kept outside the chat_* keys so restore points never copy them.
+const DAMAGE_OFFER_KEY = "rs_damage_offer";
+const DAMAGE_NAMES_KEY = "rs_damage_names";
+
+/** Names of saved values, for the "couldn't be read" notice. */
+const DAMAGED_NAMES: Record<string, string> = {
+  [PERSONAS_KEY]: "personas",
+  [CHARACTERS_KEY]: "characters",
+  [GLOBAL_SETTINGS_KEY]: "settings",
+  [INSTRUCTION_PRESETS_KEY]: "story styles",
+  [PROVIDER_CONFIGS_KEY]: "connections and keys",
+  [GENERATOR_SESSIONS_KEY]: "Maker chats",
+};
 
 
 /** "1 line", "4 lines". */
@@ -1370,6 +1386,10 @@ export default function Chat() {
   // if the page failed or reloaded before the loaded data arrived those
   // defaults replaced what was saved (API keys, characters, settings).
   const [storageLoaded, setStorageLoaded] = useState(false);
+  // Saved values that couldn't be read on load (damaged JSON), and the
+  // newest restore point that could bring them back.
+  const [damagedKeys, setDamagedKeys] = useState<string[]>([]);
+  const [damageOffer, setDamageOffer] = useState<SettingsPoint | null>(null);
 
   // Load data from localStorage on mount
   useEffect(() => {
@@ -1380,11 +1400,14 @@ export default function Chat() {
     const storedActiveProvider = localStorage.getItem(ACTIVE_PROVIDER_KEY);
     const storedConnectionStatus = localStorage.getItem(CONNECTION_STATUS_KEY);
     
+    const damaged: string[] = [];
     if (storedPersonas) {
-      setPersonas(JSON.parse(storedPersonas));
+      const parsed = readStoredJson<Persona[]>(PERSONAS_KEY, damaged);
+      if (Array.isArray(parsed)) setPersonas(parsed);
     }
     if (storedCharacters) {
-      setCharacters(JSON.parse(storedCharacters));
+      const parsed = readStoredJson<Character[]>(CHARACTERS_KEY, damaged);
+      if (Array.isArray(parsed)) setCharacters(parsed);
     }
 
     (async () => {
@@ -1430,6 +1453,7 @@ export default function Chat() {
         });
       } catch (e) {
         console.error("Failed to parse global settings:", e);
+        damaged.push(GLOBAL_SETTINGS_KEY);
         setGlobalSettings(DEFAULT_GLOBAL_SETTINGS);
       }
     }
@@ -1479,6 +1503,7 @@ export default function Chat() {
         loadedPresets = JSON.parse(storedPresets) as InstructionPreset[];
       } catch (e) {
         console.error("Failed to parse instruction presets:", e);
+        damaged.push(INSTRUCTION_PRESETS_KEY);
       }
     }
     loadedPresets = loadedPresets.map(p =>
@@ -1526,8 +1551,10 @@ export default function Chat() {
         setGeneratorSessions(sessions);
       } catch (e) {
         console.error("Failed to parse generator sessions:", e);
+        damaged.push(GENERATOR_SESSIONS_KEY);
       }
     }
+    if (damaged.length) setDamagedKeys(prev => [...prev, ...damaged]);
   }, []);
   
   // Save generator sessions to localStorage
@@ -1554,12 +1581,79 @@ export default function Chat() {
   useEffect(() => {
     const saved = savedConversationsRef.current;
     for (const conversation of conversations) {
-      if (saved.get(conversation.id) !== conversation) {
+      const before = saved.get(conversation.id);
+      if (before !== conversation) {
         saveConversationToDB(conversation);
         saved.set(conversation.id, conversation);
+        // Keep the story as it was before this change, at most every 10 minutes.
+        const last = storyVersionAtRef.current.get(conversation.id) ?? 0;
+        if (before && Date.now() - last >= STORY_EVERY_MS) {
+          storyVersionAtRef.current.set(conversation.id, Date.now());
+          void saveStoryVersion(before, "Automatic").catch(() => {});
+        }
       }
     }
   }, [conversations]);
+  const storyVersionAtRef = useRef(new Map<string, number>());
+
+  // Settings restore point when the site opens and then about once an hour.
+  // Not while something couldn't be read: the last good point must stay.
+  useEffect(() => {
+    if (!storageLoaded) return;
+    // The offer stays until it is answered, even across reloads (the damaged
+    // value is replaced by defaults as soon as anything is saved).
+    const pending = localStorage.getItem(DAMAGE_OFFER_KEY);
+    if (damagedKeys.length || pending) {
+      listSettingsPoints().then(points => {
+        const point = points.find(p => p.id === pending) ?? (damagedKeys.length ? points[0] : undefined);
+        if (!point) return localStorage.removeItem(DAMAGE_OFFER_KEY);
+        localStorage.setItem(DAMAGE_OFFER_KEY, point.id);
+        if (damagedKeys.length) localStorage.setItem(DAMAGE_NAMES_KEY, JSON.stringify(damagedKeys));
+        setDamageOffer(point);
+      }).catch(() => {});
+      return;
+    }
+    const save = () => { void saveSettingsPoint("Automatic", { automatic: true }).catch(() => {}); };
+    save();
+    const timer = setInterval(save, 10 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [storageLoaded, damagedKeys]);
+
+  /** Restore points of every setting and story, before a step that replaces them. */
+  const saveEverything = async (reason: string) => {
+    await saveSettingsPoint(reason, { unreadable: damagedKeys }).catch(() => {});
+    await Promise.all(conversations.map(c => saveStoryVersion(c, reason, { force: true }).catch(() => {})));
+  };
+
+  /** Puts back a saved version of a story, keeping the current one as a version first. */
+  const restoreStory = async (version: Conversation) => {
+    const current = conversations.find(c => c.id === version.id);
+    if (current) await saveStoryVersion(current, "Before restoring", { force: true }).catch(() => {});
+    const restored = { ...version, updatedAt: Date.now() };
+    setConversations(prev => (prev.some(c => c.id === restored.id) ? prev.map(c => (c.id === restored.id ? restored : c)) : [restored, ...prev]));
+    setCurrentConversation(prev => (prev && prev.id === restored.id ? restored : prev));
+    addToast("Story restored", "success");
+  };
+
+  const closeDamageOffer = () => {
+    localStorage.removeItem(DAMAGE_OFFER_KEY);
+    localStorage.removeItem(DAMAGE_NAMES_KEY);
+    setDamageOffer(null);
+  };
+  const damagedNames = (): string[] => {
+    if (damagedKeys.length) return damagedKeys;
+    try {
+      return JSON.parse(localStorage.getItem(DAMAGE_NAMES_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  };
+
+  // "Earlier versions" sheet of the open story.
+  const [storyVersions, setStoryVersions] = useState<StoryVersion[] | null>(null);
+  const openStoryVersions = async (id: string) => {
+    setStoryVersions(await listStoryVersions(id).catch(() => []));
+  };
 
   // Save global instructions to localStorage
   useEffect(() => {
@@ -1636,6 +1730,7 @@ export default function Chat() {
           setProviderConfigs(configs);
         } catch (e) {
           console.error("Failed to parse provider configs:", e);
+          setDamagedKeys(prev => [...prev, PROVIDER_CONFIGS_KEY]);
         }
       } else {
         // Check for old per-provider storage (for users upgrading from older versions)
@@ -1836,6 +1931,8 @@ export default function Chat() {
   const removeConversations = (toRemove: Conversation[]) => {
     if (toRemove.length === 0) return;
     const ids = new Set(toRemove.map(c => c.id));
+    // Deleted stories keep a version, so they can come back from Backups.
+    toRemove.forEach(c => { void saveStoryVersion(c, "Deleted", { force: true }).catch(() => {}); });
     setConversations((prev) => prev.filter((c) => !ids.has(c.id)));
     toRemove.forEach(c => { void deleteConversationFromDB(c.id); });
   };
@@ -1895,6 +1992,7 @@ export default function Chat() {
       if (typeof json.version !== "number") {
         throw new Error("Invalid backup file: missing version");
       }
+      await saveEverything("Before restoring a backup file");
 
       // Import personas
       if (Array.isArray(json.personas)) {
@@ -2301,6 +2399,7 @@ if (modelsResult.models.length > 0) {
     const deleted = conversations.find(c => c.id === id);
     if (deleted) {
       offerUndo({ type: "conversation", item: deleted, timestamp: Date.now() });
+      void saveStoryVersion(deleted, "Deleted", { force: true }).catch(() => {});
     }
     
     setConversations((prev) => prev.filter((c) => c.id !== id));
@@ -3152,6 +3251,9 @@ if (modelsResult.models.length > 0) {
   /** Remove everything this app stores in the browser, then start fresh. */
   const deleteAllData = async () => {
     await clearConversations();
+    await clearRestorePoints().catch(() => {});
+    localStorage.removeItem(DAMAGE_OFFER_KEY);
+    localStorage.removeItem(DAMAGE_NAMES_KEY);
     Object.keys(localStorage).filter(key => key.startsWith("chat_")).forEach(key => localStorage.removeItem(key));
     window.location.reload();
   };
@@ -3531,7 +3633,7 @@ if (modelsResult.models.length > 0) {
               onRename={renameStyle}
               onDelete={deleteStyle}
               onExport={exportStyle}
-              importSlot={<StyleImportButton existingNames={instructionPresets.map(p => p.name)} onImport={createStyle} />}
+              importSlot={<StyleImportButton existingNames={instructionPresets.map(p => p.name)} onImport={(name, parts) => { void saveSettingsPoint("Before a style import").catch(() => {}); createStyle(name, parts); }} />}
               otherPrompts={[
                 {
                   id: "maker",
@@ -3593,6 +3695,9 @@ if (modelsResult.models.length > 0) {
               onExport={handleExportData}
               onImport={handleImportData}
               onDeleteAll={deleteAllData}
+              storyIds={new Set(conversations.map(c => c.id))}
+              characterIds={new Set(characters.map(c => c.id))}
+              onRestoreStory={(c) => void restoreStory(c)}
             />
           )}
           {view === "settings" && settingsPage === "tools" && (
@@ -4267,6 +4372,36 @@ if (modelsResult.models.length > 0) {
       })()}
 
       {/* Add a character to the open scene */}
+      {storyVersions && currentConversation && (
+        <StoryVersionsSheet
+          versions={storyVersions}
+          title={currentConversation.title || "This story"}
+          onRestore={(c) => void restoreStory(c)}
+          onClose={() => setStoryVersions(null)}
+        />
+      )}
+
+      {damageOffer && (
+        <Sheet label="Saved data couldn't be read" onClose={closeDamageOffer}>
+          <div className="flex flex-col gap-4">
+            <h2 className="m-0 font-story text-[22px] font-medium text-fg">Some saved data couldn&apos;t be read</h2>
+            <p className="m-0 text-[14px] leading-relaxed text-fg-soft">
+              Damaged: {damagedNames().map(k => DAMAGED_NAMES[k] ?? k).join(", ")}. A restore point from {pointTime(damageOffer.at)} has a good copy.
+            </p>
+            <p className="m-0 text-[14px] leading-relaxed text-fg-soft">Restoring brings back your settings, characters and keys from then. Stories are not changed. The page reloads.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={closeDamageOffer} className="btn-quiet h-12">Keep as is</button>
+              <button
+                onClick={async () => { await restoreSettingsPoint(damageOffer.id); closeDamageOffer(); window.location.reload(); }}
+                className="btn-pen h-12"
+              >
+                Restore
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
       {view === "chat" && currentConversation && selectedCharacter && addingToCast && (
         <Sheet label="Add a character" onClose={() => setAddingToCast(false)}>
           <div className="label-mono mb-1">Add to this scene</div>
@@ -4430,6 +4565,9 @@ if (modelsResult.models.length > 0) {
               </button>
               <button className={row} onClick={() => openSettings("memory")}>
                 <span className="flex-1"><span className="block text-[15px] font-medium text-fg">Memory</span><span className="block text-[12.5px] text-fg-muted">Summaries of earlier scenes</span></span>{chev}
+              </button>
+              <button className={row} onClick={() => void openStoryVersions(currentConversation.id)}>
+                <span className="flex-1"><span className="block text-[15px] font-medium text-fg">Earlier versions</span><span className="block text-[12.5px] text-fg-muted">Go back to how this story was</span></span>{chev}
               </button>
               <button className={row} onClick={() => openSettings("tools")}>
                 <span className="flex-1"><span className="block text-[15px] font-medium text-fg">Tools</span><span className="block text-[12.5px] text-fg-muted">Tags, logs, last request</span></span>{chev}
