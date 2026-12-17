@@ -133,53 +133,34 @@ function mergeAdjacentSegments(segments: TextSegment[]): TextSegment[] {
   return merged;
 }
 
-/**
- * Get CSS classes for a text segment type
- * 
- * Color scheme for roleplay text (high contrast, readable):
- * - Action: Sky blue for character actions (*action*)
- * - Dialogue: Soft white for spoken words ("speech")
- * - Thought: Lavender for inner thoughts ((thought))
- * - Bold: Bright white for emphasis
- * - OOC: Amber highlight for out-of-character messages
- * - Code: Green monospace for code snippets
- * - Narration: Light gray for descriptive text
- */
+/** CSS classes for a segment in plain (non-script) text, such as the Maker chat. */
 export function getSegmentClasses(type: TextSegmentType): string {
   const baseClasses = "inline";
   
   switch (type) {
     case "sfx":
-      // Sound effects stand out like comic lettering
-      return `${baseClasses} font-semibold tracking-wide text-ember`;
+      return `${baseClasses} font-mono text-xs font-semibold tracking-[0.14em] uppercase text-pen`;
     case "action":
-      // Slightly yellow for actions - warm and distinct
-      return `${baseClasses} italic text-amber-200`;
+      return `${baseClasses} italic text-fg-muted`;
     case "dialogue":
-      // Soft white for spoken dialogue - easy to read
-      return `${baseClasses} text-gray-100`;
+      return `${baseClasses} text-fg`;
     case "thought":
-      // Lavender for inner thoughts - distinct but readable
-      return `${baseClasses} italic text-purple-300`;
+      return `${baseClasses} italic text-[#6B4FB3]`;
     case "bold":
-      // Bright white for emphasis
-      return `${baseClasses} font-bold text-white`;
+      return `${baseClasses} font-semibold text-fg`;
     case "ooc":
-      // Amber highlight for out-of-character messages
-      return `${baseClasses} text-amber-400 text-sm bg-amber-400/10 px-1.5 py-0.5 rounded`;
+      return `${baseClasses} text-fg-soft text-sm bg-sunken px-1.5 py-0.5 rounded`;
     case "code":
-      // Green monospace for code snippets
-      return `${baseClasses} font-mono text-sm bg-zinc-700 px-1.5 py-0.5 rounded text-green-400`;
+      return `${baseClasses} font-mono text-sm bg-sunken px-1.5 py-0.5 rounded text-fg`;
     case "codeblock":
       // Multi-line code block - will be rendered as block element
-      return "block font-mono text-sm bg-zinc-800 p-3 rounded-lg text-green-400 overflow-x-auto whitespace-pre my-2";
+      return "block font-mono text-sm bg-sunken p-3 rounded-lg text-fg overflow-x-auto whitespace-pre my-2";
     case "collapsible":
       // Collapsible tag - will be rendered as collapsible section
       return "block";
     case "narration":
     default:
-      // Grey-ish for normal text without punctuation
-      return `${baseClasses} text-gray-400`;
+      return `${baseClasses} text-fg-soft`;
   }
 }
 

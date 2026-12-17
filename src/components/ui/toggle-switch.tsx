@@ -27,9 +27,9 @@ export function ToggleSwitch({
       onClick={() => onCheckedChange(!checked)}
       className={[
         "relative inline-flex shrink-0 cursor-pointer items-center rounded-full border-0 transition-colors duration-200",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-ink",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pen focus-visible:ring-offset-2 focus-visible:ring-offset-page",
         disabled ? "cursor-not-allowed opacity-50" : "",
-        checked ? "bg-ember" : "bg-line-strong",
+        checked ? "bg-pen" : "bg-line-strong",
         "w-11 h-6 sm:w-12 sm:h-7",
         className,
       ]
