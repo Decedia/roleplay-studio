@@ -117,6 +117,8 @@ export interface Conversation {
   id: string;
   personaId: string;
   characterId: string;
+  /** Name the player gave the story; the character's name is shown when empty. */
+  title?: string;
   messages: Message[];
   createdAt: number;
   updatedAt: number;
@@ -205,26 +207,6 @@ export type ThinkingBudget = "NONE" | "LOW" | "MEDIUM" | "HIGH";
 export type InstructionInjectionPosition = "start" | "before-last" | "custom-index";
 
 // Global settings
-export interface GlobalSettings {
-  temperature: number;
-  maxTokens: number;
-  topP: number;
-  topK: number;
-  modelId: string;
-  enableThinking: boolean;
-  thinkingLevel: ThinkingLevel; // Thinking level for Gemini models (LOW/MEDIUM/HIGH)
-  thinkingBudget: ThinkingBudget; // Thinking budget for Gemini 2.5 models
-  activeProvider: LLMProviderType;
-  instructionInjectionPosition: "start" | "before-last" | "custom-index";
-  instructionCustomInjectionIndex: number;
-  // Legacy properties for compatibility
-  provider?: LLMProviderType;
-  summarization?: {
-    enabled: boolean;
-    maxContextLength: number;
-    summaryTrigger: number;
-  };
-}
 
 // Instruction role type - who the instruction appears to be from
 export type InstructionRole = "system" | "user" | "assistant";
@@ -254,30 +236,10 @@ export interface InstructionPreset {
 }
 
 // Global instructions (SillyTavern-style)
-export interface GlobalInstructions {
-  // Instruction list (SillyTavern-style)
-  instructions: Instruction[];
-  // Legacy field - image generation instructions (kept for compatibility)
-  imageGenerationInstructions?: string;
-  // Advanced instruction fields
-  formattingPrompt?: string;
-  enableJailbreak?: boolean;
-  jailbreakInstructions?: string;
-  continueInstruction?: string;
-  // Character generator default instructions
-  generatorDefaultInstructions?: string;
-}
 
 // Model cost structure
-export interface ModelCost {
-  currency?: string;
-  tokens?: number;
-  input?: number;
-  output?: number;
-}
 
 // Missing types for Chat component
-export type ViewType = "home" | "personas" | "characters" | "conversations" | "chat" | "generator";
 
 export interface FetchedModel {
    id: string;
@@ -307,20 +269,90 @@ export interface TestConnectionResult {
   message: string;
 }
 
-export interface ConnectionStatus {
-  status: "disconnected" | "connecting" | "connected" | "error";
-  message?: string;
+// App settings (one source for Chat and SettingsModal)
+export type SummarizationTrigger = "manual" | "auto-length" | "periodic";
+export type SummarizationQuality = "fast" | "balanced" | "detailed";
+
+export interface SummarizationSettings {
+  enabled: boolean;
+  trigger: SummarizationTrigger;
+  quality: SummarizationQuality;
+  overrideModel: string;
+  temperature: number;
+  messageThreshold: number;
+  tokenThreshold: number;
+  periodicInterval: number;
+  recentMessagesCount: number;
+  provider?: string;
+  modelId?: string;
+  instructions?: string;
+  summaryLength?: number; // Max tokens for summary output
+}
+
+export interface GlobalSettings {
+  temperature: number;
+  maxTokens: number;
+  maxContextTokens: number;
+  topP: number;
+  topK: number;
+  modelId: string;
+  enableThinking: boolean;
+  thinkingLevel: "LOW" | "MEDIUM" | "HIGH"; // Thinking level for Gemini models
+  thinkingBudget: "NONE" | "LOW" | "MEDIUM" | "HIGH"; // Thinking budget for Gemini 2.5 models
+  useCustomSize: boolean; // Enable custom context/output sizes
+  enableStreaming: boolean; // Enable/disable streaming for all AI responses
+  dingWhenUnfocused: boolean; // Play notification sound when AI finishes and window is unfocused
+  summarization: SummarizationSettings; // Summarization configuration
+  instructionInjectionPosition: "start" | "before-last" | "custom-index";
+  instructionCustomInjectionIndex: number;
+}
+
+export interface GlobalInstructions {
+  // Basic instructions
+  customInstructions: string;
+  // Advanced instructions
+  systemPrompt?: string;
+  postHistoryInstructions?: string;
+  jailbreakInstructions?: string;
+  enableJailbreak: boolean;
+  // Continue instruction for incomplete responses
+  continueInstruction?: string;
+  // Image generation instructions for character avatars
+  imageGenerationInstructions?: string;
+  // Formatting prompt - sent before context for formatting instructions
+  formattingPrompt?: string;
+  // Instruction list (SillyTavern-style)
+  instructions: Instruction[];
+  // Character generator default instructions
+  generatorDefaultInstructions?: string;
 }
 
 export interface AutoExportSettings {
   enabled: boolean;
   intervalMinutes: number;
-  includeConversations: boolean;
-  includeCharacters: boolean;
-  includePersonas: boolean;
+  /** Backups leave API keys out unless the user turns this on. */
+  includeKeys?: boolean;
 }
 
-export interface LastSession {
-  conversationId: string;
-  timestamp: number;
+export interface ConnectionStatus {
+  status: "disconnected" | "connected" | "testing" | "error";
+  message?: string;
+  lastTested?: number;
+}
+
+export interface ModelCost {
+  currency?: string;
+  tokens?: number;
+  input?: number;
+  output?: number;
+}
+
+export interface Model {
+  id: string;
+  provider?: string;
+  name?: string;
+  aliases?: string[];
+  context?: number;
+  max_tokens?: number;
+  cost?: ModelCost;
 }

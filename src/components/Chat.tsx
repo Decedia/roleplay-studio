@@ -29,16 +29,21 @@ import {
   type SummarizationResult,
 } from "@/lib/summarization";
 import { readCharacterFile, buildFullSystemPrompt } from "@/lib/character-import";
+import type { Persona, Character, Conversation, GlobalSettings, GlobalInstructions, AutoExportSettings, ConnectionStatus, SummarizationSettings } from "@/lib/types";
 import { CharacterBook, ProviderProfile, GeneratorConversation, Instruction, InstructionRole, InstructionPosition, InstructionPreset } from "@/lib/types";
 import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/components/chat/utils/macroUtils";
 
 // Import from modular chat structure
 import { ThinkingSection, FormattedText, SettingsModal, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
+import { TopBar, BottomBar, ModelChip, type MainTab } from "@/components/app/AppNav";
+import { StoriesHome } from "@/components/app/StoriesHome";
+import { NewScene } from "@/components/app/NewScene";
+import { CastGrid } from "@/components/app/CastGrid";
+import { SettingsHome, type SettingsSection } from "@/components/app/SettingsHome";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // Import UI styles
-import * as ui from "@/components/chat/styles";
 
 import { getLogs, clearLogs, exportLogs } from "@/lib/debugLogger";
 import { loadConversations as loadConversationsFromDB, saveConversation as saveConversationToDB, deleteConversation as deleteConversationFromDB, clearConversations, migrateConversationsFromLocalStorage } from "@/lib/conversationStorage";
@@ -151,121 +156,23 @@ const normalizeCharacterCard = (data: Record<string, unknown>): Record<string, u
 };
 
 // Types - using imported Message interface
-export interface Persona {
-  id: string;
-  name: string;
-  description: string;
-  createdAt: number;
-}
 
 // AI character (who the AI roleplays as) - extended from types
-export interface Character {
-  id: string;
-  name: string;
-  description: string;
-  firstMessage: string;
-  // SillyTavern extended fields
-  mesExample?: string;
-  scenario?: string;
-  creatorNotes?: string;
-  tags?: string[];
-  avatar?: string;
-  // Instruction fields (SillyTavern style)
-  systemPrompt?: string;
-  postHistoryInstructions?: string;
-  characterBook?: CharacterBook;
-  alternateGreetings?: string[];
-  createdAt: number;
-}
 
 // Model configuration
-interface ModelCost {
-  currency?: string;
-  tokens?: number;
-  input?: number;
-  output?: number;
-}
 
-interface Model {
-  id: string;
-  provider?: string;
-  name?: string;
-  aliases?: string[];
-  context?: number;
-  max_tokens?: number;
-  cost?: ModelCost;
-}
 
 // Default model preference - try to find GLM 5 first, then fall back
 const DEFAULT_MODEL_PREFERENCES = ["glm-5", "gpt-4o-mini", "gpt-4o"];
 
 // Summarization trigger modes
-type SummarizationTrigger = "manual" | "auto-length" | "periodic";
-type SummarizationQuality = "fast" | "balanced" | "detailed";
 
-interface SummarizationSettings {
-  enabled: boolean;
-  trigger: SummarizationTrigger;
-  quality: SummarizationQuality;
-  overrideModel: string;
-  temperature: number;
-  messageThreshold: number;
-  tokenThreshold: number;
-  periodicInterval: number;
-  recentMessagesCount: number;
-  provider?: string;
-  modelId?: string;
-  instructions?: string;
-  summaryLength?: number; // Max tokens for summary output
-}
 
 // Global settings (applied to all conversations)
-interface GlobalSettings {
-  temperature: number;
-  maxTokens: number;
-  maxContextTokens: number;
-  topP: number;
-  topK: number;
-  modelId: string;
-  enableThinking: boolean;
-  thinkingLevel: "LOW" | "MEDIUM" | "HIGH"; // Thinking level for Gemini models
-  thinkingBudget: "NONE" | "LOW" | "MEDIUM" | "HIGH"; // Thinking budget for Gemini 2.5 models
-  useCustomSize: boolean; // Enable custom context/output sizes
-  enableStreaming: boolean; // Enable/disable streaming for all AI responses
-  dingWhenUnfocused: boolean; // Play notification sound when AI finishes and window is unfocused
-  summarization: SummarizationSettings; // Summarization configuration
-  instructionInjectionPosition: "start" | "before-last" | "custom-index";
-  instructionCustomInjectionIndex: number;
-}
 
 // Global instructions with advanced fields
-interface GlobalInstructions {
-  // Basic instructions
-  customInstructions: string;
-  // Advanced instructions
-  systemPrompt?: string;
-  postHistoryInstructions?: string;
-  jailbreakInstructions?: string;
-  enableJailbreak: boolean;
-  // Continue instruction for incomplete responses
-  continueInstruction?: string;
-  // Image generation instructions for character avatars
-  imageGenerationInstructions?: string;
-  // Formatting prompt - sent before context for formatting instructions
-  formattingPrompt?: string;
-  // Instruction list (SillyTavern-style)
-  instructions: Instruction[];
-  // Character generator default instructions
-  generatorDefaultInstructions?: string;
-}
 
 // Auto-export settings
-interface AutoExportSettings {
-  enabled: boolean;
-  intervalMinutes: number;
-  /** Backups leave API keys out unless the user turns this on. */
-  includeKeys?: boolean;
-}
 
 // Default jailbreak instruction
 const DEFAULT_JAILBREAK_INSTRUCTION = `[Roleplay Rules]
@@ -323,25 +230,10 @@ const DEFAULT_GLOBAL_INSTRUCTIONS: GlobalInstructions = {
   instructions: [],
 };
 
-interface Conversation {
-  id: string;
-  personaId: string;
-  characterId: string;
-  messages: Message[];
-  createdAt: number;
-  updatedAt: number;
-  summaryMemory?: string;
-  lastSummarizedIndex?: number;
-}
 
 
 
 // Connection status for each provider
-interface ConnectionStatus {
-  status: "disconnected" | "connected" | "testing" | "error";
-  message?: string;
-  lastTested?: number;
-}
 
 // Local storage keys
 const PERSONAS_KEY = "chat_personas";
@@ -353,7 +245,6 @@ const PROVIDER_CONFIGS_KEY = "chat_provider_configs";
 const ACTIVE_PROVIDER_KEY = "chat_active_provider";
 const CONNECTION_STATUS_KEY = "chat_connection_status";
 const AUTO_EXPORT_KEY = "chat_auto_export";
-const LAST_SESSION_KEY = "chat_last_session";
 const INSTRUCTION_PRESETS_KEY = "chat_instruction_presets";
 // Set once the built-in preset has been added, so a user who deletes it
 // doesn't get it back on every load.
@@ -537,16 +428,11 @@ const DEFAULT_INSTRUCTION_PRESET: InstructionPreset = {
 };
 const GENERATOR_SESSIONS_KEY = "chat_generator_sessions";
 
-// Type for last session data (stores view and conversation state)
-type ViewType = "home" | "personas" | "characters" | "conversations" | "chat" | "generator";
 
-interface LastSession {
-  view: ViewType;
-  personaId?: string;
-  characterId?: string;
-  conversationId?: string;
-  timestamp: number;
-}
+/** "1 line", "4 lines". */
+const lineCountText = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+
+type ViewType = "home" | "cast" | "newscene" | "settings" | "personas" | "chat" | "generator";
 
 // Provider storage key - store config for each provider
 const getProviderConfigKey = (providerType: LLMProviderType) => `chat_provider_${providerType}`;
@@ -960,16 +846,12 @@ export default function Chat() {
   const [view, setView] = useState<ViewType>("home");
   
   // Ref to store last session for continue functionality
-  const lastSessionRef = useRef<LastSession | null>(null);
-  const hasRestoredSession = useRef(false);
   const [showPersonaModal, setShowPersonaModal] = useState(false);
   
   const [showCharacterModal, setShowCharacterModal] = useState(false);
   const [showCharacterCardModal, setShowCharacterCardModal] = useState(false);
   const [characterSortOrder, setCharacterSortOrder] = useState<'added' | 'lastChat' | 'name'>('added');
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showModelsModal, setShowModelsModal] = useState(false);
-  const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [showInstructionModal, setShowInstructionModal] = useState(false);
   const [activeInstructionTab, setActiveInstructionTab] = useState<'chat' | 'generator'>('chat');
   const [chatInstructions, setChatInstructions] = useState<string>('');
@@ -983,8 +865,6 @@ export default function Chat() {
   const [apiDebugPayload, setApiDebugPayload] = useState<string | null>(null);
   const [debugLogs, setDebugLogs] = useState<Awaited<ReturnType<typeof getLogs>>>([]);
   const [isSummarizing, setIsSummarizing] = useState(false);
-  const [showConversationHistory, setShowConversationHistory] = useState(false);
-  const [viewingConversation, setViewingConversation] = useState<Conversation | null>(null);
   const [editingPersona, setEditingPersona] = useState<Persona | null>(null);
   const [editingCharacter, setEditingCharacter] = useState<Character | null>(null);
   
@@ -1001,8 +881,6 @@ export default function Chat() {
   const [characterPostHistoryInstructions, setCharacterPostHistoryInstructions] = useState("");
   const [characterMesExample, setCharacterMesExample] = useState("");
   const [characterAlternateGreetings, setCharacterAlternateGreetings] = useState<string[]>([]);
-  const [showGreetingSelection, setShowGreetingSelection] = useState(false);
-  const [pendingConversationCharacter, setPendingConversationCharacter] = useState<Character | null>(null);
   
   // Image generation state
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
@@ -1607,17 +1485,6 @@ export default function Chat() {
       }
     }
     
-    // Load last session (but don't restore automatically - user must click continue)
-    const storedLastSession = localStorage.getItem(LAST_SESSION_KEY);
-    if (storedLastSession) {
-      try {
-        const lastSession = JSON.parse(storedLastSession) as LastSession;
-        // Store in a ref to be used by the continue button
-        lastSessionRef.current = lastSession;
-      } catch (e) {
-        console.error("Failed to parse last session:", e);
-      }
-    }
     
     // Load instruction presets
     const storedPresets = localStorage.getItem(INSTRUCTION_PRESETS_KEY);
@@ -1673,22 +1540,6 @@ export default function Chat() {
     safeLocalStorageSetItem(GENERATOR_SESSIONS_KEY, JSON.stringify(generatorSessions));
   }, [generatorSessions]);
 
-  // Save last session when view or related state changes
-  useEffect(() => {
-    // Don't save on initial render
-    if (!hasRestoredSession.current) return;
-    
-    const session: LastSession = {
-      view,
-      personaId: selectedPersona?.id,
-      characterId: selectedCharacter?.id,
-      conversationId: currentConversation?.id,
-      timestamp: Date.now(),
-    };
-    
-    safeLocalStorageSetItem(LAST_SESSION_KEY, JSON.stringify(session));
-    lastSessionRef.current = session;
-  }, [view, selectedPersona, selectedCharacter, currentConversation]);
 
   // Save personas to localStorage
   useEffect(() => {
@@ -2539,7 +2390,7 @@ if (modelsResult.models.length > 0) {
     removeConversations(related);
     if (selectedCharacter?.id === id) {
       setSelectedCharacter(null);
-      setView("characters");
+      if (view === "chat") setView("cast");
     }
   };
 
@@ -2599,51 +2450,35 @@ if (modelsResult.models.length > 0) {
   // Navigation functions
   const selectPersona = (persona: Persona) => {
     setSelectedPersona(persona);
-    setView("characters");
+    openNewScene({ personaId: persona.id });
   };
 
-  const selectCharacter = (character: Character) => {
-    setSelectedCharacter(character);
-    // If character has alternate greetings, show selection UI
-    if (character.alternateGreetings && character.alternateGreetings.length > 0) {
-      setPendingConversationCharacter(character);
-      setShowGreetingSelection(true);
-    } else {
-      setView("conversations");
-    }
-  };
-
-  // Conversation functions
-  const createConversation = (greeting?: string) => {
-    if (!selectedPersona || !selectedCharacter) return;
-    
-    const rawGreeting = greeting || selectedCharacter.firstMessage;
-    // Apply macro replacement for {{user}} -> persona name and {{char}} -> character name
-    const greetingMessage = replaceMacros(rawGreeting, selectedPersona.name, selectedCharacter.name);
-    
+  /** Starts a story: the chosen opening becomes the character's first line. */
+  const createConversation = (character: Character, persona: Persona, greeting: string) => {
+    const opening = replaceMacros(greeting, persona.name, character.name).trim();
+    const now = Date.now();
     const newConversation: Conversation = {
       id: crypto.randomUUID(),
-      personaId: selectedPersona.id,
-      characterId: selectedCharacter.id,
-      messages: [
-        { role: "assistant", content: greetingMessage }
-      ],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      personaId: persona.id,
+      characterId: character.id,
+      messages: opening ? [{ role: "assistant", content: opening }] : [],
+      createdAt: now,
+      updatedAt: now,
       summaryMemory: undefined,
       lastSummarizedIndex: 0,
     };
-    
+    setSelectedPersona(persona);
+    setSelectedCharacter(character);
     setConversations((prev) => [...prev, newConversation]);
     setCurrentConversation(newConversation);
+    setVisibleMessageCount(20);
     setView("chat");
-    setShowGreetingSelection(false);
-    setPendingConversationCharacter(null);
   };
 
-  const continueConversation = (conversation: Conversation) => {
-    setCurrentConversation(conversation);
-    setView("chat");
+  const renameConversation = (conversation: Conversation, title: string) => {
+    const updated = { ...conversation, title: title.trim() || undefined };
+    setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    if (currentConversation?.id === updated.id) setCurrentConversation(updated);
   };
 
   const deleteConversation = async (id: string) => {
@@ -3347,23 +3182,40 @@ if (modelsResult.models.length > 0) {
   };
 
   const goBack = () => {
-    if (view === "home") {
-      // No back action from home
-    } else if (view === "personas") {
+    if (view === "chat") {
       setView("home");
-    } else if (view === "chat") {
-      setView("conversations");
       setCurrentConversation(null);
-    } else if (view === "conversations") {
-      setView("characters");
-      setSelectedCharacter(null);
-    } else if (view === "characters") {
-      setView("personas");
-      setSelectedCharacter(null);
-    } else if (view === "generator") {
-      setView("home");
+    } else if (view === "generator" && currentGeneratorSession) {
       setCurrentGeneratorSession(null);
+    } else if (view === "personas") {
+      setView("settings");
+    } else {
+      setView("home");
     }
+  };
+
+  // Which main tab a screen belongs to (null inside a story).
+  const hasPageHeader = view === "chat" || view === "personas" || (view === "generator" && Boolean(currentGeneratorSession));
+  const mainTab: MainTab | null =
+    view === "home" || view === "newscene" ? "stories"
+    : view === "cast" ? "cast"
+    : view === "generator" ? "maker"
+    : view === "settings" || view === "personas" ? "settings"
+    : null;
+
+  const goToTab = (tab: MainTab) => {
+    if (tab === "maker") setCurrentGeneratorSession(null);
+    setView(tab === "stories" ? "home" : tab === "maker" ? "generator" : tab);
+  };
+
+  // New scene opens fresh each time, optionally with a character or persona already picked.
+  const [newSceneInit, setNewSceneInit] = useState<{ characterId?: string; personaId?: string }>({});
+  const [newSceneKey, setNewSceneKey] = useState(0);
+  const openNewScene = (init: { characterId?: string; personaId?: string } = {}) => {
+    const lastPersonaId = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.personaId;
+    setNewSceneInit({ personaId: init.personaId ?? selectedPersona?.id ?? lastPersonaId, characterId: init.characterId });
+    setNewSceneKey((k) => k + 1);
+    setView("newscene");
   };
 
 
@@ -3384,6 +3236,7 @@ if (modelsResult.models.length > 0) {
               .replace(/\{\{user\}\}/gi, persona.name)
               .replace(/\{\{char\}\}/gi, character.name)
               .replace(/^\[Narration:\s*/i, "")
+              .replace(/\[\[([^\[\]\n]+)\]\]:?\s*/g, "$1: ")
               .replace(/[*_\[\]]/g, "")
               .replace(/\s+/g, " ")
               .trim()
@@ -3391,8 +3244,7 @@ if (modelsResult.models.length > 0) {
         return { conversation, character, persona, preview };
       })
       .filter((row): row is NonNullable<typeof row> => row !== null)
-      .filter((row) => !q || row.character.name.toLowerCase().includes(q) || row.persona.name.toLowerCase().includes(q) || row.preview.toLowerCase().includes(q))
-      .slice(0, 50);
+      .filter((row) => !q || (row.conversation.title ?? "").toLowerCase().includes(q) || row.character.name.toLowerCase().includes(q) || row.persona.name.toLowerCase().includes(q) || row.preview.toLowerCase().includes(q))
   }, [conversations, characters, personas, chatSearch]);
 
   const openChat = (conversation: Conversation) => {
@@ -3406,22 +3258,6 @@ if (modelsResult.models.length > 0) {
     setView("chat");
   };
 
-  /** New chat: reuse the persona you played last, then pick a character. */
-  const startNewChat = () => {
-    const lastPersonaId = recentChats[0]?.persona.id;
-    const persona =
-      selectedPersona ??
-      personas.find((p) => p.id === lastPersonaId) ??
-      personas[0];
-    setCurrentConversation(null);
-    setSelectedCharacter(null);
-    if (!persona) {
-      setView("personas");
-      return;
-    }
-    setSelectedPersona(persona);
-    setView("characters");
-  };
 
   /** Change who you play in the open chat. Saved on the conversation. */
   const switchPersona = (persona: Persona) => {
@@ -3444,46 +3280,45 @@ if (modelsResult.models.length > 0) {
     return d.toLocaleDateString([], { month: "short", day: "numeric" });
   };
 
-  const renderChatRow = (row: (typeof recentChats)[number], compact: boolean) => {
-    const active = view === "chat" && currentConversation?.id === row.conversation.id;
-    return (
-      <button
-        key={row.conversation.id}
-        onClick={() => openChat(row.conversation)}
-        className={`w-full flex items-center gap-3 text-left transition-colors ${
-          compact ? "px-2 py-2 rounded-xl" : "px-2 py-3 border-b border-line"
-        } ${active ? "bg-sunken" : "hover:bg-sunken"}`}
-      >
-        {row.character.avatar ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={row.character.avatar}
-            alt=""
-            className={`${compact ? "w-9 h-9" : "w-12 h-12"} rounded-full object-cover flex-shrink-0`}
-          />
-        ) : (
-          <span
-            className={`${compact ? "w-9 h-9 text-sm" : "w-12 h-12 text-lg"} rounded-full bg-sunken border border-line-strong text-fg-soft font-story flex items-center justify-center flex-shrink-0`}
-          >
-            {row.character.name.charAt(0).toUpperCase()}
-          </span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-2">
-            <span className={`${compact ? "text-sm" : "text-[15px]"} font-medium text-fg truncate`}>{row.character.name}</span>
-            <span className="text-[11px] text-fg-muted flex-shrink-0">{formatChatTime(row.conversation.updatedAt)}</span>
-          </span>
-          <span className={`block ${compact ? "text-xs" : "text-[13px]"} text-fg-muted truncate`}>{row.preview || "No messages yet"}</span>
-          {!compact && <span className="block text-[11px] text-fg-muted mt-0.5">as {row.persona.name}</span>}
-        </span>
-      </button>
-    );
-  };
+  const lastPlayedByCharacter = useMemo(() => {
+    const last: Record<string, number> = {};
+    for (const c of conversations) last[c.characterId] = Math.max(last[c.characterId] ?? 0, c.updatedAt);
+    return last;
+  }, [conversations]);
 
-  // Get conversations for selected persona and character
-  const filteredConversations = conversations.filter(
-    (c) => c.personaId === selectedPersona?.id && c.characterId === selectedCharacter?.id
-  );
+  const providerName = AVAILABLE_PROVIDERS.find((p) => p.id === activeProvider)?.name || "AI";
+  const activeModelId = globalSettings.modelId || getActiveProfile(activeProvider)?.selectedModel || "";
+  const modelShort = activeModelId.split("/").pop() || "";
+  const modelLabel = modelShort ? `${providerName} · ${modelShort}` : providerName;
+  const isConnected = connectionStatus[activeProvider]?.status === "connected";
+
+  const settingsSections: SettingsSection[] = [
+    {
+      title: "Model",
+      rows: [
+        { label: "Connection", value: providerName, onClick: () => setShowModelsModal(true), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" /> },
+      ],
+    },
+    {
+      title: "Story",
+      rows: [
+        { label: "Story styles", onClick: () => setShowInstructionModal(true), icon: <path strokeLinecap="round" d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /> },
+        { label: "Memory and tools", onClick: () => setShowUtilitiesModal(true), icon: <><circle cx="12" cy="12" r="8" /><path strokeLinecap="round" d="M12 4v16M4 12h4" /></> },
+      ],
+    },
+    {
+      title: "You",
+      rows: [
+        { label: "Personas", value: personas.length ? `${personas.length}` : undefined, onClick: () => setView("personas"), icon: <><circle cx="12" cy="8" r="4" /><path strokeLinecap="round" d="M4 21a8 8 0 0 1 16 0" /></> },
+      ],
+    },
+    {
+      title: "Your data",
+      rows: [
+        { label: "Backups", value: autoExport.enabled ? "On" : "Off", onClick: () => setShowModelsModal(true), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v11m-5-5 5 5 5-5M5 20h14" /> },
+      ],
+    },
+  ];
   
   // Calculate total context tokens for current conversation
   const contextTokens = useMemo(() => {
@@ -3527,148 +3362,48 @@ if (modelsResult.models.length > 0) {
   }, [view, currentGeneratorSession, globalInstructions]);
 
   return (
-    <div className={ui.layout.main}>
-      {/* Left rail: recent chats + library (desktop) */}
-      <aside className="hidden lg:flex flex-col fixed left-0 top-0 bottom-0 w-[264px] z-40 bg-raised border-r border-line">
-        <div className="flex items-center gap-2.5 px-4 h-[72px] flex-shrink-0">
-          <button onClick={() => setView("home")} className="flex items-center gap-2.5 min-w-0 flex-1 text-left" aria-label="Home">
-            <span className="w-8 h-8 rounded-lg bg-pen text-page font-story font-semibold flex items-center justify-center flex-shrink-0">R</span>
-            <span className="font-story text-[17px] font-semibold text-fg truncate">Roleplay Studio</span>
-          </button>
-        </div>
-        <div className="px-3 flex flex-col gap-2">
-          <button
-            onClick={startNewChat}
-            className="h-11 rounded-xl border border-line-strong text-sm font-medium text-fg hover:bg-sunken transition-colors flex items-center justify-center gap-2"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
-            New chat
-          </button>
-          <label className="flex items-center gap-2 h-10 px-3 rounded-xl bg-page text-fg-muted border border-line focus-within:border-line-strong">
-            <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="m20 20-3.5-3.5" /></svg>
-            <input
-              value={chatSearch}
-              onChange={(e) => setChatSearch(e.target.value)}
-              placeholder="Search chats"
-              aria-label="Search chats"
-              className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:outline-none"
-            />
-          </label>
-        </div>
-        <div className="mt-4 px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">Recent</div>
-        <nav className="flex-1 overflow-y-auto px-3 py-2 flex flex-col gap-0.5" aria-label="Recent chats">
-          {recentChats.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-fg-muted">{chatSearch ? "No chats match." : "No chats yet. Start one with New chat."}</p>
-          ) : (
-            recentChats.map((row) => renderChatRow(row, true))
-          )}
-        </nav>
-        <div className="border-t border-line p-3 grid grid-cols-2 gap-1.5">
-          {[
-            { label: "Characters", onClick: startNewChat },
-            { label: "Personas", onClick: () => setView("personas") },
-            { label: "Generator", onClick: () => setView("generator") },
-            { label: "Models", onClick: () => setShowModelsModal(true) },
-          ].map((item) => (
-            <button
-              key={item.label}
-              onClick={item.onClick}
-              className="h-10 rounded-lg text-[13px] text-fg-soft hover:text-fg hover:bg-sunken transition-colors"
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </aside>
-
-      {/* Bottom tabs (phone) on list screens */}
-      {(view === "home" || view === "personas" || view === "characters" || view === "conversations") && (
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 h-16 bg-raised border-t border-line grid grid-cols-4" aria-label="Main">
-          {[
-            { label: "Chats", active: view === "home", onClick: () => setView("home"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v11H8l-4 4z" /> },
-            { label: "New chat", active: view === "characters" || view === "conversations", onClick: startNewChat, icon: <path strokeLinecap="round" d="M12 5v14M5 12h14" /> },
-            { label: "Personas", active: view === "personas", onClick: () => setView("personas"), icon: <><circle cx="12" cy="8" r="4" /><path strokeLinecap="round" d="M4 21a8 8 0 0 1 16 0" /></> },
-            { label: "Generator", active: false, onClick: () => setView("generator"), icon: <path strokeLinejoin="round" d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z" /> },
-          ].map((tab) => (
-            <button
-              key={tab.label}
-              onClick={tab.onClick}
-              aria-current={tab.active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] ${tab.active ? "text-pen font-semibold" : "text-fg-muted"}`}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">{tab.icon}</svg>
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+    <div className="flex flex-col h-screen bg-page">
+      <TopBar
+        active={mainTab}
+        onTab={goToTab}
+        onNewScene={() => openNewScene()}
+        modelLabel={modelLabel}
+        connected={isConnected}
+        onModel={() => setShowModelsModal(true)}
+      />
+      {(view === "home" || view === "cast" || view === "settings" || view === "personas" || (view === "generator" && !currentGeneratorSession)) && (
+        <BottomBar active={mainTab} onTab={goToTab} onNewScene={() => openNewScene()} />
       )}
 
-      {/* Header - Fixed on top for all views on mobile */}
-      <header className={`flex-shrink-0 z-50 fixed top-0 left-0 lg:left-[264px] right-0 bg-page/90 backdrop-blur-xl border-b border-line`}>
+      {/* Page header for screens inside a story, Maker and Personas (the main tabs draw their own) */}
+      {hasPageHeader && (
+      <header className={`flex-shrink-0 z-50 fixed top-0 lg:top-16 left-0 right-0 bg-page/90 backdrop-blur-xl border-b border-line ${view === "chat" ? "xl:pr-[320px]" : ""}`}>
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 overflow-hidden">
-              {view !== "home" && (
-          <button
-                    onClick={() => goBack()}
-                    className="p-1.5 sm:p-2 hover:bg-sunken rounded-lg transition-colors flex-shrink-0"
-                  >
-                    <svg
-                      className="w-4 sm:w-5 h-4 sm:h-5 text-fg-muted"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M15 19l-7-7 7-7"
-                      />
-                    </svg>
-                  </button>
-              )}
-              <div className={`w-8 sm:w-10 h-8 sm:h-10 rounded-lg sm:rounded-xl bg-pen text-page ${view === "chat" ? "hidden" : "flex lg:hidden"} items-center justify-center flex-shrink-0`}>
-                <svg
-                  className="w-5 sm:w-6 h-5 sm:h-6 text-page"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
-                  />
+              <button
+                onClick={() => goBack()}
+                className="w-10 h-10 flex items-center justify-center hover:bg-sunken rounded-lg transition-colors flex-shrink-0"
+                aria-label={view === "chat" ? "Back to stories" : "Back"}
+              >
+                <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6" />
                 </svg>
-              </div>
+              </button>
               <div className="min-w-0 flex-1 overflow-hidden">
                 <h1 className={`text-lg sm:text-xl text-fg truncate ${view === "chat" ? "font-story font-medium" : "font-semibold"}`}>
-                  {view === "home"
-                    ? "Roleplay Studio"
-                    : view === "chat" && selectedPersona && selectedCharacter
-                    ? selectedCharacter.name
-                    : view === "conversations" && selectedPersona && selectedCharacter
-                    ? `${selectedPersona.name} × ${selectedCharacter.name}`
-                    : view === "characters" && selectedPersona
-                    ? "Pick a character"
-                    : "Roleplay Studio"}
+                  {view === "chat" && currentConversation && selectedCharacter
+                    ? currentConversation.title?.trim() || selectedCharacter.name
+                    : view === "personas"
+                    ? "Personas"
+                    : "Maker"}
                 </h1>
                 <p className={`truncate ${view === "chat" ? "font-mono text-[11px] uppercase tracking-[0.08em] text-fg-muted" : "text-sm text-fg-muted"}`}>
                   {view === "chat" && currentConversation
-                    ? `with ${selectedPersona?.name ?? "you"} · ${currentConversation.messages.filter(m => !m.isContinue).length} lines`
-                    : view === "home"
-                    ? "Choose what you want to do"
+                    ? `${currentConversation.title?.trim() && selectedCharacter ? `${selectedCharacter.name} · ` : ""}with ${selectedPersona?.name ?? "you"} · ${lineCountText(currentConversation.messages.filter(m => !m.isContinue).length)}`
                     : view === "personas"
-                    ? "Roleplay with AI"
-                    : view === "characters"
-                    ? `as ${selectedPersona?.name ?? "you"}`
-                    : view === "conversations"
-                    ? "Select or start a conversation"
-                    : view === "generator"
-                    ? `~${generatorContextTokens.toLocaleString()} context tokens • ${AVAILABLE_PROVIDERS.find(p => p.id === activeProvider)?.name || 'AI'}`
-                    : `as ${selectedPersona?.name ?? "you"} · ~${contextTokens.toLocaleString()} tokens`}
+                    ? "Who you play in stories"
+                    : `~${generatorContextTokens.toLocaleString()} context tokens · ${providerName}`}
                 </p>
               </div>
             </div>
@@ -3687,7 +3422,7 @@ if (modelsResult.models.length > 0) {
               )}
               <button
                 onClick={() => setShowHeaderActions(!showHeaderActions)}
-                className="p-1.5 sm:p-2 hover:bg-sunken rounded-lg transition-colors"
+                className={`${view === "chat" ? "" : "hidden"} p-1.5 sm:p-2 hover:bg-sunken rounded-lg transition-colors`}
                 title="More options"
               >
                 <svg className="w-5 h-5 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3790,10 +3525,11 @@ if (modelsResult.models.length > 0) {
           </div>
         </div>
       </header>
+      )}
 
       {/* Error Banner */}
       {error && isErrorVisible && (
-        <div className="fixed top-[73px] left-0 right-0 z-40 px-4 py-3">
+        <div className={`fixed ${hasPageHeader ? "top-[73px] lg:top-[137px]" : "top-0 lg:top-16"} left-0 right-0 z-[56] px-4 py-3`}>
           <div className="max-w-4xl mx-auto">
             <div className="bg-sunken/95 border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl backdrop-blur-sm border-l-4 border-l-red-500 flex items-start gap-3">
               <svg className="w-5 h-5 text-pen flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3831,7 +3567,7 @@ if (modelsResult.models.length > 0) {
 
       {/* Undo Toast */}
       {showUndoToast && deletedItem && (
-        <div className="fixed bottom-32 left-0 lg:left-[264px] right-0 z-[1000] px-4 py-3">
+        <div className="fixed bottom-32 left-0 right-0 z-[1000] px-4 py-3">
           <div className="max-w-4xl mx-auto">
             <div className="bg-sunken border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl backdrop-blur-sm flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -3856,69 +3592,52 @@ if (modelsResult.models.length > 0) {
       )}
 
       {/* Main Content - Add top padding for fixed header */}
-      <div ref={scrollContainerRef} className={ui.layout.content}>
-        <div className={ui.layout.contentContainer}>
+      <div ref={scrollContainerRef} className={`flex-1 overflow-y-auto ${hasPageHeader ? "pt-20 lg:pt-[140px]" : "lg:pt-16"}`}>
+        <div className={view === "home" || view === "cast" || view === "newscene" || view === "settings" ? "" : view === "chat" ? "px-3 sm:px-4 pt-4 sm:pt-6" : "max-w-4xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-28 lg:pb-6"}>
           {view === "home" && (
-            <div className="flex flex-col gap-8">
-              <div className="lg:hidden flex flex-col">
-                <h2 className="font-story text-2xl font-semibold text-fg mb-2">Chats</h2>
-                {recentChats.length === 0 ? (
-                  <p className="text-sm text-fg-muted py-4">No chats yet.</p>
-                ) : (
-                  recentChats.slice(0, 20).map((row) => renderChatRow(row, false))
-                )}
-              </div>
-
-              <div className="hidden lg:block pt-6">
-                <h2 className="font-story text-3xl font-semibold text-fg">
-                  {recentChats[0] ? `Welcome back${recentChats[0].persona ? `, ${recentChats[0].persona.name}` : ""}` : "Welcome to Roleplay Studio"}
-                </h2>
-                <p className="mt-1 text-fg-muted">Pick a chat on the left, or start something new.</p>
-              </div>
-
-              {recentChats[0] && (
-                <button
-                  onClick={() => openChat(recentChats[0].conversation)}
-                  className="hidden lg:flex w-full items-center gap-4 p-5 rounded-2xl border border-line bg-raised hover:border-line-strong transition-colors text-left"
-                >
-                  <span className="w-12 h-12 rounded-full bg-sunken border border-line-strong text-fg-soft font-story text-lg flex items-center justify-center flex-shrink-0">
-                    {recentChats[0].character.name.charAt(0).toUpperCase()}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-pen">Continue</span>
-                    <span className="block font-story text-lg text-fg">{recentChats[0].character.name}</span>
-                    <span className="block text-sm text-fg-muted truncate">{recentChats[0].preview}</span>
-                  </span>
-                  <span className="text-fg-muted" aria-hidden="true">›</span>
-                </button>
-              )}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  onClick={startNewChat}
-                  className="flex flex-col gap-1 p-5 rounded-2xl border border-line bg-raised hover:border-line-strong transition-colors text-left"
-                >
-                  <span className="font-story text-lg text-fg">New chat</span>
-                  <span className="text-sm text-fg-muted">Pick a character and start a story.</span>
-                </button>
-                <button
-                  onClick={() => setView("generator")}
-                  className="flex flex-col gap-1 p-5 rounded-2xl border border-line bg-raised hover:border-line-strong transition-colors text-left"
-                >
-                  <span className="font-story text-lg text-fg">Character Generator</span>
-                  <span className="text-sm text-fg-muted">Describe an idea, get a full character.</span>
-                </button>
-              </div>
-            </div>
+            <StoriesHome
+              rows={recentChats}
+              search={chatSearch}
+              onSearch={setChatSearch}
+              onOpen={openChat}
+              onNewScene={() => openNewScene()}
+              onRename={renameConversation}
+              onDelete={(conversation) => deleteConversation(conversation.id)}
+              fillNames={(text, persona, character) => replaceMacros(text, persona.name, character.name)}
+              stripThinking={removeThinkTags}
+              formatTime={formatChatTime}
+              modelChip={<ModelChip label={modelShort || providerName} connected={isConnected} onClick={() => setShowModelsModal(true)} />}
+            />
           )}
+
+          {view === "newscene" && (
+            <NewScene
+              key={newSceneKey}
+              characters={characters}
+              personas={personas}
+              initialCharacterId={newSceneInit.characterId}
+              initialPersonaId={newSceneInit.personaId}
+              onBack={() => setView("home")}
+              onStart={createConversation}
+              onNewPersona={() => {
+                setEditingPersona(null);
+                setPersonaName("");
+                setPersonaDescription("");
+                setShowPersonaModal(true);
+              }}
+              onNewCharacter={() => {
+                resetCharacterForm();
+                setShowCharacterModal(true);
+              }}
+              fillNames={(text, persona, character) => replaceMacros(text, persona?.name ?? "you", character.name)}
+            />
+          )}
+
+          {view === "settings" && <SettingsHome sections={settingsSections} />}
 
           {/* Personas View */}
           {view === "personas" && (
             <div className="space-y-6">
-              <div className="flex justify-between items-center">
-                <h2 className="text-lg font-medium text-fg">Roleplay with AI</h2>
-              </div>
-              
               {personas.length === 0 ? (
                 <div className="text-center py-16">
                   <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
@@ -3988,7 +3707,7 @@ if (modelsResult.models.length > 0) {
                           onClick={() => selectPersona(persona)}
                           className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
                         >
-                          Select Persona
+                          Start a scene
                         </button>
                       </div>
                     ))}
@@ -3999,248 +3718,30 @@ if (modelsResult.models.length > 0) {
           )}
 
 
-           {/* Characters View */}
-          {view === "characters" && selectedPersona && (
-            <div className="space-y-6">
-              <div className="flex justify-between items-center">
-                <h2 className="text-lg font-medium text-fg">AI Characters</h2>
-                
-                {/* Desktop buttons - hidden on mobile */}
-                <div className="hidden md:flex gap-2">
-                  {/* Import button */}
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    accept=".json"
-                    onChange={handleImportCharacter}
-                    className="hidden"
-                  />
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-2 px-4 py-2 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors text-sm"
-                    title="Import SillyTavern Character"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                    </svg>
-                    Import
-                  </button>
-                  <button
-                    onClick={() => {
-                      resetCharacterForm();
-                      setShowCharacterModal(true);
-                    }}
-                    className="flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    Create Character
-                  </button>
-                </div>
-                
-                {/* Mobile hamburger menu button */}
-                <button
-                  onClick={() => setShowMobileMenu(!showMobileMenu)}
-                  className="md:hidden p-2 hover:bg-sunken rounded-lg transition-colors"
-                >
-                  <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    {showMobileMenu ? (
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    ) : (
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                    )}
-                  </svg>
-                </button>
-              </div>
-              
-              {/* Mobile menu dropdown for characters */}
-              {showMobileMenu && view === "characters" && (
-                <div className="md:hidden bg-raised border border-line rounded-xl p-3 space-y-2">
-                  <button
-                    onClick={() => {
-                      setView("personas");
-                      setShowMobileMenu(false);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                    <span>Roleplay with AI</span>
-                  </button>
-
-                    <button
-                      onClick={() => {
-                        resetCharacterForm();
-                        setShowCharacterModal(true);
-                        setShowMobileMenu(false);
-                      }}
-                     className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
-                   >
-                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                     </svg>
-                     <span>Roleplay with AI</span>
-                   </button>
-
-                   <input
-                     type="file"
-                    ref={fileInputRef}
-                    accept=".json"
-                    onChange={handleImportCharacter}
-                    className="hidden"
-                  />
-                  <button
-                    onClick={() => {
-                      fileInputRef.current?.click();
-                      setShowMobileMenu(false);
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-3 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                    </svg>
-                    <span>Import Character</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      resetCharacterForm();
-                      setShowCharacterModal(true);
-                      setShowMobileMenu(false);
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>Create Character</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Import messages */}
-              {importError && (
-                <div className="bg-pen-tint border border-[#EBC3BE] rounded-lg px-4 py-3 text-pen text-sm">
-                  {importError}
-                </div>
-              )}
-              {importSuccess && (
-                <div className="bg-[#E9F5EE] border border-[#BFE3CC] rounded-lg px-4 py-3 text-ok text-sm">
-                  {importSuccess}
-                </div>
-              )}
-
-              {/* Sort Controls */}
-              {characters.length > 0 && (
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm text-fg-muted">{characters.length} characters</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-fg-muted">Sort by:</span>
-                    <select
-                      value={characterSortOrder}
-                      onChange={(e) => setCharacterSortOrder(e.target.value as 'added' | 'lastChat' | 'name')}
-                      className="bg-sunken text-fg text-xs rounded px-2 py-1 border border-line-strong focus:outline-none focus:ring-1 focus:ring-pen"
-                    >
-                      <option value="added">Date Added</option>
-                      <option value="lastChat">Last Chat</option>
-                      <option value="name">Name</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              {characters.length === 0 ? (
-                <div className="text-center py-16">
-                  <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                    </svg>
-                  </div>
-                  <h3 className="text-xl font-medium text-fg mb-2">No characters yet</h3>
-                  <p className="text-fg-muted mb-6 max-w-md mx-auto">
-                    Create an AI character to chat with. This is who the AI will roleplay as.
-                  </p>
-                  <button
-                    onClick={() => { resetCharacterForm(); setShowCharacterModal(true); }}
-                    className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    Create Your First Character
-                  </button>
-                </div>
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {(() => {
-                    const sortedCharacters = [...characters].sort((a, b) => {
-                      if (characterSortOrder === 'name') {
-                        return a.name.localeCompare(b.name);
-                      } else if (characterSortOrder === 'lastChat') {
-                        const convsA = conversations.filter(c => c.characterId === a.id).sort((x, y) => y.updatedAt - x.updatedAt);
-                        const convsB = conversations.filter(c => c.characterId === b.id).sort((x, y) => y.updatedAt - x.updatedAt);
-                        const lastA = convsA[0]?.updatedAt ?? 0;
-                        const lastB = convsB[0]?.updatedAt ?? 0;
-                        return lastB - lastA;
-                      } else {
-                        return (b.createdAt ?? 0) - (a.createdAt ?? 0);
-                      }
-                    });
-                    return sortedCharacters.map((character) => (
-                    <div
-                      key={character.id}
-                      className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
-                    >
-                      <div className="flex justify-between items-start mb-3">
-                        {character.avatar ? (
-                          <img 
-                            src={character.avatar} 
-                            alt={character.name} 
-                            className="w-12 h-12 rounded-xl object-cover"
-                          />
-                        ) : (
-                          <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                            <span className="text-xl text-fg font-semibold">
-                              {character.name.charAt(0).toUpperCase()}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => openEditCharacter(character)}
-                            className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                          >
-                            <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
-                          <button
-                            onClick={() => deleteCharacter(character.id)}
-                            className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                          >
-                            <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                      <h3 className="text-lg font-medium text-fg mb-1 truncate">{character.name}</h3>
-                      <p className="text-sm text-fg-muted line-clamp-2 mb-2">{character.description}</p>
-                      <p className="text-xs text-fg-muted italic line-clamp-2 mb-2">&ldquo;{character.firstMessage}&rdquo;</p>
-                      {character.alternateGreetings && character.alternateGreetings.length > 0 && (
-                        <p className="text-xs text-pen-soft mb-4">+ {character.alternateGreetings.length} alternate greeting(s)</p>
-                      )}
-                      <button
-                        onClick={() => selectCharacter(character)}
-                        className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-                      >
-                        Select Character
-                      </button>
-                    </div>
-                  ));
-                  })()}
-                </div>
-              )}
-            </div>
+          {view === "cast" && (
+            <CastGrid
+              characters={characters}
+              lastPlayed={lastPlayedByCharacter}
+              sortOrder={characterSortOrder}
+              onSortOrder={setCharacterSortOrder}
+              onCreate={() => {
+                resetCharacterForm();
+                setShowCharacterModal(true);
+              }}
+              onImport={() => fileInputRef.current?.click()}
+              onStartScene={(character) => openNewScene({ characterId: character.id })}
+              onEdit={openEditCharacter}
+              onDelete={(character) => deleteCharacter(character.id)}
+              notice={
+                importError ? (
+                  <div className="bg-pen-tint border border-[#EBC3BE] rounded-xl px-4 py-3 text-pen text-sm">{importError}</div>
+                ) : importSuccess ? (
+                  <div className="bg-[#E9F5EE] border border-[#BFE3CC] rounded-xl px-4 py-3 text-ok text-sm">{importSuccess}</div>
+                ) : null
+              }
+            />
           )}
+          <input type="file" ref={fileInputRef} accept=".json,application/json" onChange={handleImportCharacter} className="hidden" />
 
           {/* Generator View */}
           {view === "generator" && (
@@ -4728,186 +4229,9 @@ if (modelsResult.models.length > 0) {
             </div>
           )}
 
-          {/* Conversations View */}
-          {view === "conversations" && selectedPersona && selectedCharacter && (
-            <div className="space-y-6">
-              <div className="flex justify-between items-center">
-                <h2 className="text-lg font-medium text-fg">Conversations</h2>
-                
-                {/* Desktop button - hidden on mobile */}
-                <div className="hidden md:flex gap-2">
-                  <button
-                    onClick={() => {
-                      // If character has alternate greetings, show selection UI
-                      if (selectedCharacter?.alternateGreetings && selectedCharacter.alternateGreetings.length > 0) {
-                        setPendingConversationCharacter(selectedCharacter);
-                        setShowGreetingSelection(true);
-                      } else {
-                        createConversation();
-                      }
-                    }}
-                    className="flex items-center gap-2 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors text-sm"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    New Chat
-                  </button>
-                </div>
-                
-                {/* Mobile hamburger menu button */}
-                <button
-                  onClick={() => setShowMobileMenu(!showMobileMenu)}
-                  className="md:hidden p-2 hover:bg-sunken rounded-lg transition-colors"
-                >
-                  <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    {showMobileMenu ? (
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    ) : (
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                    )}
-                  </svg>
-                </button>
-              </div>
-              
-              {/* Mobile menu dropdown for conversations */}
-              {showMobileMenu && view === "conversations" && (
-                <div className="md:hidden bg-raised border border-line rounded-xl p-3 space-y-2">
-                  <button
-                    onClick={() => {
-                      setView("personas");
-                      setShowMobileMenu(false);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                    <span>Roleplay with AI</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setView("characters");
-                      setShowMobileMenu(false);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-line-strong text-fg rounded-lg hover:bg-line-strong transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
-                    <span>Characters</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      // If character has alternate greetings, show selection UI
-                      if (selectedCharacter?.alternateGreetings && selectedCharacter.alternateGreetings.length > 0) {
-                        setPendingConversationCharacter(selectedCharacter);
-                        setShowGreetingSelection(true);
-                      } else {
-                        createConversation();
-                      }
-                      setShowMobileMenu(false);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>New Chat</span>
-                  </button>
-                </div>
-              )}
-
-              {filteredConversations.length === 0 ? (
-                <div className="text-center py-16">
-                  <div className="w-16 h-16 rounded-2xl bg-sunken flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                    </svg>
-                  </div>
-                  <h3 className="text-xl font-medium text-fg mb-2">No conversations yet</h3>
-                  <p className="text-fg-muted mb-6 max-w-md mx-auto">
-                    Start a new conversation between {selectedPersona.name} and {selectedCharacter.name}.
-                  </p>
-                  <button
-                    onClick={() => {
-                      // If character has alternate greetings, show selection UI
-                      if (selectedCharacter?.alternateGreetings && selectedCharacter.alternateGreetings.length > 0) {
-                        setPendingConversationCharacter(selectedCharacter);
-                        setShowGreetingSelection(true);
-                      } else {
-                        createConversation();
-                      }
-                    }}
-                    className="px-6 py-3 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-                  >
-                    Start Chatting
-                  </button>
-                </div>
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {(() => {
-                    const sortedConversations = [...filteredConversations].sort((a, b) => b.updatedAt - a.updatedAt);
-                    return sortedConversations.map((conversation) => {
-                      const persona = personas.find(p => p.id === conversation.personaId);
-                      const character = characters.find(c => c.id === conversation.characterId);
-                      const displayName = character?.name || persona?.name || "Conversation";
-                      return (
-                      <div
-                        key={conversation.id}
-                        className="bg-raised border border-line rounded-xl p-4 hover:border-line-strong transition-colors"
-                      >
-                        <div className="flex justify-between items-start mb-3">
-                          <div className="w-12 h-12 rounded-xl bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                            <span className="text-xl text-fg font-semibold">💬</span>
-                          </div>
-                          <div className="flex gap-1">
-                            <button
-                              onClick={() => {
-                                const newName = prompt("Conversation name:", displayName);
-                                if (newName !== null) {
-                                  // Name update could be persisted here if desired
-                                }
-                              }}
-                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                            >
-                              <svg className="w-4 h-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                              </svg>
-                            </button>
-                            <button
-                              onClick={() => deleteConversation(conversation.id)}
-                              className="p-2 hover:bg-sunken rounded-lg transition-colors"
-                            >
-                              <svg className="w-4 h-4 text-pen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                        <h3 className="text-lg font-medium text-fg mb-1 truncate">{displayName}</h3>
-                        <p className="text-sm text-fg-muted mb-2">{conversation.messages.length} messages</p>
-                        <p className="text-xs text-fg-muted mb-4">
-                          Created: {new Date(conversation.createdAt).toLocaleDateString()}
-                        </p>
-                        <button
-                          onClick={() => continueConversation(conversation)}
-                          className="w-full py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-                        >
-                          Open Conversation
-                        </button>
-                      </div>
-                      );
-                    });
-                  })()}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Chat View */}
           {view === "chat" && currentConversation && (
-            <div className="pb-48 xl:pr-[320px]">
+            <div className="pb-48 xl:pr-[320px] -mx-3 sm:-mx-4 px-3 sm:px-4">
               <div className="mx-auto max-w-[680px] px-1 sm:px-4">
               {selectedCharacter?.scenario?.trim() && (
                 <div className="mb-8 border-y border-dashed border-line-strong py-4">
@@ -5878,7 +5202,7 @@ if (modelsResult.models.length > 0) {
       {view === "chat" && currentConversation && showScrollToBottom && (
         <button
           onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })}
-          className="fixed bottom-40 sm:bottom-44 left-1/2 lg:left-[calc(50%+132px)] xl:left-[calc(50%-28px)] -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2 bg-sunken border border-line-strong text-fg rounded-full shadow-lg hover:bg-line-strong transition-all"
+          className="fixed bottom-40 sm:bottom-44 left-1/2 xl:left-[calc(50%-160px)] -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2 bg-sunken border border-line-strong text-fg rounded-full shadow-lg hover:bg-line-strong transition-all"
           title="Scroll to bottom"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -5922,7 +5246,7 @@ if (modelsResult.models.length > 0) {
                 )}
                 <span className="flex-1 min-w-0">
                   <span className="block font-story text-[17px] text-fg truncate">{selectedCharacter.name}</span>
-                  <span className="block text-[12.5px] text-fg-muted line-clamp-1">{selectedCharacter.description}</span>
+                  <span className="block text-[12.5px] text-fg-muted truncate">{replaceMacros(selectedCharacter.description, selectedPersona?.name ?? "you", selectedCharacter.name)}</span>
                 </span>
                 {chev}
               </button>
@@ -5933,7 +5257,7 @@ if (modelsResult.models.length > 0) {
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-2"><span className="font-story text-[17px] text-fg truncate">{selectedPersona.name}</span><span className="font-mono text-[10px] font-semibold text-you bg-you-tint px-1.5 py-0.5 rounded">YOU</span></span>
-                    <span className="block text-[12.5px] text-fg-muted line-clamp-1">{selectedPersona.description}</span>
+                    <span className="block text-[12.5px] text-fg-muted truncate">{selectedPersona.description}</span>
                   </span>
                 </div>
               )}
@@ -5964,7 +5288,7 @@ if (modelsResult.models.length > 0) {
         );
         return (
           <>
-            <aside className="hidden xl:flex flex-col fixed top-0 right-0 bottom-0 w-[320px] pt-[96px] border-l border-line bg-page z-40">
+            <aside className="hidden xl:flex flex-col fixed top-[137px] right-0 bottom-0 w-[320px] pt-6 border-l border-line bg-page z-40">
               <h2 className="m-0 px-5 pb-3 font-story text-[22px] font-medium text-fg">Scene</h2>
               {panelBody}
             </aside>
@@ -5991,7 +5315,7 @@ if (modelsResult.models.length > 0) {
       })()}
 
       {view === "chat" && currentConversation && (
-        <div className="fixed bottom-0 left-0 lg:left-[264px] right-0 xl:right-[320px] border-t border-line bg-raised z-50">
+        <div className="fixed bottom-0 left-0 right-0 xl:right-[320px] border-t border-line bg-raised z-50">
           <div className="max-w-[680px] mx-auto px-3 sm:px-4 pt-2.5 pb-3 sm:pb-4">
             <form onSubmit={handleSubmit} className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
@@ -6471,83 +5795,6 @@ if (modelsResult.models.length > 0) {
         </div>
       )}
 
-      {/* Greeting Selection Modal */}
-      {showGreetingSelection && pendingConversationCharacter && (
-        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center z-50 p-4">
-          <div className="bg-raised border border-line-strong rounded-2xl w-full max-w-sm sm:max-w-lg max-h-[80vh] overflow-y-auto">
-            <div className="p-4 sm:p-6">
-              <h2 className="text-xl font-semibold text-fg mb-2">Start a New Chat</h2>
-              <p className="text-fg-muted text-sm mb-6">
-                {pendingConversationCharacter.name} has multiple greetings. Choose how to start:
-              </p>
-              
-              {/* Option to continue existing conversation if available */}
-              {filteredConversations.length > 0 && (
-                <button
-                  onClick={() => {
-                    // Find the most recent conversation and continue it
-                    const sortedConversations = [...filteredConversations].sort((a, b) => b.updatedAt - a.updatedAt);
-                    const latestConversation = sortedConversations[0];
-                    continueConversation(latestConversation);
-                    setShowGreetingSelection(false);
-                    setPendingConversationCharacter(null);
-                  }}
-                  className="w-full text-left p-4 bg-sunken border border-line-strong rounded-xl hover:border-ok transition-colors group mb-4"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-ok group-hover:text-ok">Continue from where we left off</span>
-                    <svg className="w-5 h-5 text-ok" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" />
-                    </svg>
-                  </div>
-                  <p className="text-fg-muted text-sm">Continue your most recent conversation with {pendingConversationCharacter.name}</p>
-                </button>
-              )}
-              
-              <div className="space-y-3">
-                {/* Default first message */}
-                <button
-                  onClick={() => createConversation(pendingConversationCharacter.firstMessage)}
-                  className="w-full text-left p-4 bg-sunken border border-line-strong rounded-xl hover:border-pen transition-colors group"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-pen-soft group-hover:text-pen-soft">Start with Default</span>
-                  </div>
-                  <p className="text-fg-soft italic line-clamp-2">&ldquo;{pendingConversationCharacter.firstMessage}&rdquo;</p>
-                </button>
-                
-                {/* Alternate greetings */}
-                {pendingConversationCharacter.alternateGreetings?.map((greeting, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => createConversation(greeting)}
-                    className="w-full text-left p-4 bg-sunken border border-line-strong rounded-xl hover:border-pen transition-colors group"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-[#8A5A00] group-hover:text-[#6B4600]">Alternative {idx + 1}</span>
-                    </div>
-                    <p className="text-fg-soft italic line-clamp-2">&ldquo;{greeting}&rdquo;</p>
-                  </button>
-                ))}
-              </div>
-              
-              <div className="flex gap-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowGreetingSelection(false);
-                    setPendingConversationCharacter(null);
-                    setView("characters");
-                  }}
-                  className="flex-1 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Character Card Modal - View/Edit Character */}
       {showCharacterCardModal && selectedCharacter && (
         <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
@@ -6738,37 +5985,6 @@ if (modelsResult.models.length > 0) {
          />
        )}
 
-      {/* Instructions Modal */}
-      {showInstructionsModal && (
-         <SettingsModal
-           show={showInstructionsModal}
-           onClose={() => setShowInstructionsModal(false)}
-           globalSettings={globalSettings}
-           setGlobalSettings={setGlobalSettings}
-           globalInstructions={globalInstructions}
-           setGlobalInstructions={setGlobalInstructions}
-           providerConfigs={providerConfigs}
-           setProviderConfigs={setProviderConfigs}
-           activeProvider={activeProvider}
-           setActiveProvider={setActiveProvider}
-           connectionStatus={connectionStatus}
-           handleConnectProvider={handleConnectProvider}
-           providerModels={providerModels}
-           modelsFetching={modelsFetching}
-           onImportInstructions={handleImportInstructions}
-           onExportData={handleExportData}
-           onImportData={handleImportData}
-           autoExport={autoExport}
-           setAutoExport={setAutoExport}
-           createProfile={createProfile}
-           selectProfile={selectProfile}
-           deleteProfile={deleteProfile}
-           getActiveProfile={getActiveProfile}
-           initialTab="instructions"
-           showModelsSection={false}
-           showInstructionsSection={true}
-          />
-        )}
 
 
 
@@ -7649,124 +6865,11 @@ if (modelsResult.models.length > 0) {
          </div>
        )}
 
-       {/* Conversation History Modal */}
-      {showConversationHistory && viewingConversation && (
-        <div className="fixed inset-0 bg-[#18181B]/45 flex items-center justify-center p-4 z-50">
-          <div className="bg-raised border border-line rounded-2xl w-full max-w-sm sm:max-w-2xl md:max-w-3xl max-h-[90vh] flex flex-col">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 border-b border-line">
-              <div>
-                <h2 className="text-lg font-semibold text-fg">Conversation History</h2>
-                <p className="text-sm text-fg-muted">
-                  {viewingConversation.messages.length} messages 
-                  Updated {new Date(viewingConversation.updatedAt).toLocaleDateString()}
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowConversationHistory(false);
-                  setViewingConversation(null);
-                }}
-                className="p-2 hover:bg-sunken rounded-lg transition-colors"
-              >
-                <svg className="w-6 h-6 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            
-            {/* Messages Container */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[calc(90vh-200px)]">
-              {viewingConversation?.messages
-                ?.filter(m => !m.isContinue)
-                ?.map((message, index) => (
-                  <div
-                    key={index}
-                    className={`flex gap-4 ${message.role === "user" ? "justify-end" : "justify-start"}`}
-                  >
-                    {message.role === "assistant" && (
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                        <span className="text-sm text-fg font-semibold">
-                          {selectedCharacter?.name.charAt(0).toUpperCase() || "A"}
-                        </span>
-                      </div>
-                    )}
-                    <div className={`max-w-[80%] ${message.role === "user" ? "order-first" : ""}`}>
-                      <div
-                        className={`rounded-2xl px-4 py-3 ${
-                          message.role === "user"
-                            ? "bg-line-strong text-fg"
-                            : "bg-sunken text-fg"
-                        }`}
-                      >
-                        <div className="whitespace-pre-wrap text-sm">
-                          {message.content}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <p className="text-xs text-fg-muted">
-                          {message.role === "user" ? (selectedPersona?.name || "You") : (selectedCharacter?.name || "AI")}
-                        </p>
-                        {message.role === "assistant" && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button className="text-fg-muted hover:text-fg-soft transition-colors">
-                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 16v-4" />
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8h.01" />
-                                </svg>
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top" className="text-xs">
-                              <p className="font-medium">Model: {message.modelName || globalSettings.modelId || "Unknown"}</p>
-                              <p className="text-fg-muted">Provider: {providerRegistry.get(activeProvider)?.name || activeProvider}</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-                      </div>
-                    </div>
-                    {message.role === "user" && (
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken border border-line-strong text-fg-soft flex items-center justify-center">
-                        <span className="text-sm text-fg font-semibold">
-                          {selectedPersona?.name.charAt(0).toUpperCase() || "Y"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-            </div>
-            
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-line flex gap-3">
-              <button
-                onClick={() => {
-                  continueConversation(viewingConversation);
-                  setShowConversationHistory(false);
-                  setViewingConversation(null);
-                }}
-                className="flex-1 px-4 py-2 bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
-              >
-                Continue Conversation
-              </button>
-              <button
-                onClick={() => {
-                  setShowConversationHistory(false);
-                  setViewingConversation(null);
-                }}
-                className="px-4 py-2 bg-sunken text-fg rounded-lg hover:bg-line-strong transition-colors"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-       )}
    
-     <div className={ui.notifications.toast}>
+     <div className="fixed bottom-32 left-0 right-0 z-[5000] px-4 py-3 pointer-events-none flex flex-col items-center gap-2">
        {toasts.map(toast => (
-         <div key={toast.id} className={ui.notifications.toastInner}>
-           <div className={ui.notifications.toastContent}>
+         <div key={toast.id} className="pointer-events-auto w-full max-w-md bg-sunken border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl flex items-center justify-between">
+           <div className="flex items-center gap-3">
              {toast.message}
            </div>
          </div>

@@ -30,89 +30,18 @@ import {
   type SummarizationResult,
 } from "@/lib/summarization";
 import { readCharacterFile, buildFullSystemPrompt } from "@/lib/character-import";
+import type { Model, ConnectionStatus, GlobalSettings, GlobalInstructions, AutoExportSettings } from "@/lib/types";
 import { Character as CharacterType, CharacterBook, CharacterBookEntry, ProviderProfile, Instruction, InstructionRole, InstructionPosition, InstructionPreset } from "@/lib/types";
 import { parseRoleplayText, getSegmentClasses, TextSegment } from "@/lib/text-formatter";
-import * as ui from "@/components/chat/styles";
 import { autoMaxTokens } from "@/lib/token-limits";
 
-interface ModelCost {
-  currency?: string;
-  tokens?: number;
-  input?: number;
-  output?: number;
-}
 
-interface Model {
-  id: string;
-  provider?: string;
-  name?: string;
-  aliases?: string[];
-  context?: number;
-  max_tokens?: number;
-  cost?: ModelCost;
-}
 
-interface ConnectionStatus {
-  status: "disconnected" | "connected" | "testing" | "error";
-  message?: string;
-  lastTested?: number;
-}
 
-type SummarizationTrigger = "manual" | "auto-length" | "periodic";
-type SummarizationQuality = "fast" | "balanced" | "detailed";
 
-interface SummarizationSettings {
-  enabled: boolean;
-  trigger: SummarizationTrigger;
-  quality: SummarizationQuality;
-  overrideModel: string;
-  temperature: number;
-  messageThreshold: number;
-  tokenThreshold: number;
-  periodicInterval: number;
-  recentMessagesCount: number;
-  provider?: string;
-  modelId?: string;
-  instructions?: string;
-  summaryLength?: number;
-}
 
-interface GlobalSettings {
-  temperature: number;
-  maxTokens: number;
-  maxContextTokens: number;
-  topP: number;
-  topK: number;
-  modelId: string;
-  enableThinking: boolean;
-  thinkingLevel: "LOW" | "MEDIUM" | "HIGH";
-  thinkingBudget: "NONE" | "LOW" | "MEDIUM" | "HIGH";
-  useCustomSize: boolean;
-  enableStreaming: boolean;
-  dingWhenUnfocused: boolean;
-  summarization: SummarizationSettings;
-  instructionInjectionPosition: "start" | "before-last" | "custom-index";
-  instructionCustomInjectionIndex: number;
-}
 
-interface GlobalInstructions {
-  customInstructions: string;
-  systemPrompt?: string;
-  postHistoryInstructions?: string;
-  jailbreakInstructions?: string;
-  enableJailbreak: boolean;
-  continueInstruction?: string;
-  imageGenerationInstructions?: string;
-  formattingPrompt?: string;
-  instructions: Instruction[];
-  generatorDefaultInstructions?: string;
-}
 
-interface AutoExportSettings {
-  enabled: boolean;
-  intervalMinutes: number;
-  includeKeys?: boolean;
-}
 
 export function SettingsModal({
   show,
