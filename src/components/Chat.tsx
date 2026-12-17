@@ -49,6 +49,7 @@ import { StylesPage } from "@/components/app/settings/StylesPage";
 import { MemoryPage, summaryLabel } from "@/components/app/settings/MemoryPage";
 import { BackupsPage, backupLabel } from "@/components/app/settings/BackupsPage";
 import { ToolsPage } from "@/components/app/settings/ToolsPage";
+import { StyleImportButton } from "@/components/app/settings/StyleImport";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -652,50 +653,33 @@ const extractCharacterFieldsFromContent = (content: string): {
 
   return result;
 };
-// Index 0 = after last user message, 1 = before that, etc.
-// If index is too big, put at the very end
+// Index 0 = after your last message, 1 = after the one before it, etc.
+// A story with fewer of your messages than that gets the part at the start,
+// the deepest spot there is.
 const injectInlineInstructions = (
   messages: Message[],
   inlineInstructions: Array<{ message: Message; index: number }>
 ): Message[] => {
   if (inlineInstructions.length === 0) return messages;
 
-  const result = [...messages];
-
-  // Group instructions by index
-  const instructionsByIndex = new Map<number, Message[]>();
-  for (const { message, index } of inlineInstructions) {
-    if (!instructionsByIndex.has(index)) {
-      instructionsByIndex.set(index, []);
-    }
-    instructionsByIndex.get(index)!.push(message);
-  }
-
-  // Find all user message positions (in reverse order for index 0 = last user message)
+  // Positions of the user's messages, newest first.
   const userMessageIndices: number[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') {
-      userMessageIndices.push(i);
-    }
+    if (messages[i].role === "user") userMessageIndices.push(i);
   }
 
-  // Inject instructions at each index position
-  for (const [index, instructionMessages] of instructionsByIndex.entries()) {
-    let insertPosition: number;
-
-    if (index >= userMessageIndices.length) {
-      // Index is too big, put at the very end
-      insertPosition = messages.length;
-    } else {
-      // Insert after the user message at the specified index
-      // index 0 = after last user message, index 1 = after second-to-last, etc.
-      insertPosition = userMessageIndices[index] + 1;
-    }
-
-    // Insert all instructions for this index at the calculated position
-    result.splice(insertPosition, 0, ...instructionMessages);
+  // Where each part goes, worked out on the original list.
+  const byPosition = new Map<number, Message[]>();
+  for (const { message, index } of inlineInstructions) {
+    const position = index < userMessageIndices.length ? userMessageIndices[index] + 1 : 0;
+    byPosition.set(position, [...(byPosition.get(position) ?? []), message]);
   }
 
+  // Insert from the end backwards so earlier inserts don't shift later spots.
+  const result = [...messages];
+  for (const position of [...byPosition.keys()].sort((x, y) => y - x)) {
+    result.splice(position, 0, ...byPosition.get(position)!);
+  }
   return result;
 };
 
@@ -3436,6 +3420,7 @@ if (modelsResult.models.length > 0) {
               onRename={renameStyle}
               onDelete={deleteStyle}
               onExport={exportStyle}
+              importSlot={<StyleImportButton existingNames={instructionPresets.map(p => p.name)} onImport={createStyle} />}
               otherPrompts={[
                 {
                   id: "maker",
