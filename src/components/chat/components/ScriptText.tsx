@@ -5,10 +5,10 @@ import { parseRoleplayText, type TextSegment } from "@/lib/text-formatter";
 import { CollapsibleTagSection } from "./CollapsibleTagSection";
 
 /*
- * Renders roleplay text like a script:
- *   - a paragraph with speech goes under the speaker's name, indented
- *   - a paragraph that is only *action* is a full-width italic stage direction
- *   - anything else is narration (plain prose)
+ * Renders roleplay text so each kind reads differently:
+ *   - spoken words: a bubble tinted with the speaker's colour
+ *   - *actions* and thoughts: grey (thoughts purple) italic lines
+ *   - narration: plain prose
  * Multi-character replies use [[Name]] tag lines; each tagged part gets its
  * own speaker.
  */
@@ -143,11 +143,71 @@ function renderInline(segment: TextSegment, key: number, inSpeech: boolean): Rea
   }
 }
 
-function SpeakerName({ name, color, you }: { name: string; color: string; you?: boolean }) {
+/** Who speaks a part: its [[Name]] tag, nobody for the narrator, else the reply's speaker. */
+function nameOf(part: SpeakerPart, speaker?: string): string | null {
+  if (part.speaker === null) return speaker ?? null;
+  return NARRATOR_NAMES.has(part.speaker.toLowerCase()) ? null : part.speaker;
+}
+
+/** A speech paragraph split into the text before the first line, the spoken words, and what follows. */
+function splitSpeech(segments: TextSegment[]) {
+  const first = segments.findIndex((s) => s.type === "dialogue");
+  const lead = first > 0 ? segments.slice(0, first) : [];
+  const rest = first < 0 ? segments : segments.slice(first);
+  // "Midnight is generous," he says -> each spoken piece ends with a full stop.
+  const said = rest
+    .filter((s) => s.type === "dialogue")
+    .map((s) => s.content.trim().replace(/,$/, "."))
+    .join(" ");
+  const after = rest.filter((s) => s.type !== "dialogue");
+  return { lead: tidyLine(lead), said, after: tidyLine(after) };
+}
+
+/** Drops the joins left over from cutting the quotes out (", she says") and starts with a capital. */
+function tidyLine(segments: TextSegment[]): TextSegment[] {
+  const out = segments.map((s) => ({ ...s })).filter((s) => s.content.trim() || s.type === "sfx");
+  if (out[0]) {
+    const text = out[0].content.replace(/^[\s,.;:\u2014\u2013-]+/, "");
+    out[0].content = text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  const last = out[out.length - 1];
+  if (last) last.content = last.content.replace(/\s+$/, "");
+  return out.filter((s) => s.content || s.type === "sfx");
+}
+
+function Bubble({ name, color, text, pen }: { name: string | null; color: string; text: string; pen: ReactNode }) {
   return (
-    <div className="font-mono text-xs font-semibold uppercase tracking-[0.12em]" style={{ color }}>
-      {name}
-      {you && <span className="opacity-80"> · you</span>}
+    <div
+      className="self-start max-w-[88%] rounded-[4px_18px_18px_18px] px-3.5 py-2 text-[18px] leading-[1.45] text-fg whitespace-pre-wrap break-words"
+      style={{ background: `${color}1F` }}
+    >
+      {name && <div className="font-sans text-[12px] font-semibold mb-0.5" style={{ color }}>{name}</div>}
+      {text}
+      {pen}
+    </div>
+  );
+}
+
+/** The player's turn: one bubble on the right, actions in italics inside it. */
+function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
+  const blocks = scriptBlocks(content);
+  return (
+    <div className="self-end max-w-[88%] rounded-[18px_4px_18px_18px] px-3.5 py-2 bg-you text-white text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
+      {blocks.map((block, i) =>
+        block.kind === "block" ? (
+          <pre key={i} className="font-mono text-sm whitespace-pre-wrap m-0">{block.segment.content}</pre>
+        ) : (
+          <p key={i} className="m-0 whitespace-pre-wrap">
+            {block.segments.map((s, k) =>
+              s.type === "dialogue" ? <span key={k}>&ldquo;{s.content}&rdquo;</span>
+              : s.type === "action" || s.type === "thought" ? <em key={k} className="text-white/85">{s.content}</em>
+              : s.type === "bold" ? <strong key={k}>{s.content}</strong>
+              : <span key={k}>{s.content}</span>
+            )}
+            {i === blocks.length - 1 && pen}
+          </p>
+        )
+      )}
     </div>
   );
 }
@@ -158,32 +218,66 @@ interface ScriptTextProps {
   speaker?: string;
   /** Name of the card's character, so it always gets the first colour. */
   mainCharacter?: string;
-  /** True for the player's own turn: the name goes once on top, not above each speech. */
+  /** True for the player's own turn: one bubble on the right. */
   isUser?: boolean;
   /** Show a blinking pen at the end while a reply streams in. */
   streaming?: boolean;
 }
 
+/*
+ * Spoken words go in a bubble tinted with the speaker's colour; the name sits
+ * in the first bubble and again only when someone else speaks. Actions are
+ * grey italic lines and narration plain lines between the bubbles.
+ */
 export function ScriptText({ content, speaker, mainCharacter, isUser, streaming }: ScriptTextProps) {
   const parts = useMemo(() => splitSpeakerParts(content), [content]);
   const blocksByPart = useMemo(() => parts.map((p) => scriptBlocks(p.text)), [parts]);
+  // Bubbles that carry the name: the first one, then each time the speaker changes.
+  const named = useMemo(() => {
+    const keys = new Set<string>();
+    let last: string | null | undefined;
+    parts.forEach((part, p) => {
+      const name = nameOf(part, speaker);
+      blocksByPart[p].forEach((block, b) => {
+        if (block.kind !== "speech" || !block.segments.some((s) => s.type === "dialogue")) return;
+        if (name !== last) keys.add(`${p}:${b}`);
+        last = name;
+      });
+    });
+    return keys;
+  }, [parts, blocksByPart, speaker]);
+  const penMark = <span className="inline-block w-0.5 h-5 ml-0.5 align-[-3px] bg-current animate-pulse" />;
+
+  if (isUser) {
+    return (
+      <div className="flex flex-col font-story">
+        <YouBubble content={content} pen={streaming ? penMark : null} />
+      </div>
+    );
+  }
+
+  const line = (segments: TextSegment[], key: string, quiet: boolean, pen: ReactNode) => (
+    <p
+      key={key}
+      className={`m-0 whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] text-fg-muted" : "text-[17px] leading-[1.6] text-[#2A2A30]"}`}
+    >
+      {segments.map((s, k) => renderInline(s, k, false))}
+      {pen}
+    </p>
+  );
 
   return (
-    <div className="flex flex-col gap-3.5 font-story">
-      {isUser && speaker && <SpeakerName name={speaker} color={YOU_COLOR} you />}
+    <div className="flex flex-col gap-3 font-story">
       {parts.map((part, partIndex) => {
-        const tagged = part.speaker !== null;
-        const narrator = tagged && NARRATOR_NAMES.has(part.speaker!.toLowerCase());
-        const name = tagged ? (narrator ? null : part.speaker) : speaker ?? null;
-        const color = isUser ? YOU_COLOR : name ? speakerColor(name, mainCharacter) : "#4A4A52";
-        let lastWasSpeech = false;
+        const name = nameOf(part, speaker);
+        const color = name ? speakerColor(name, mainCharacter) : "#6B6B75";
+        const blocks = blocksByPart[partIndex];
         return (
           <Fragment key={partIndex}>
-            {blocksByPart[partIndex].map((block, i) => {
-              const isLast = streaming && partIndex === parts.length - 1 && i === blocksByPart[partIndex].length - 1;
-              const pen = isLast ? <span className="inline-block w-0.5 h-5 ml-0.5 align-[-3px] bg-pen animate-pulse" /> : null;
+            {blocks.map((block, i) => {
+              const isLast = streaming && partIndex === parts.length - 1 && i === blocks.length - 1;
+              const pen = isLast ? penMark : null;
               if (block.kind === "block") {
-                lastWasSpeech = false;
                 return block.segment.type === "collapsible" ? (
                   <CollapsibleTagSection key={i} tagName={block.segment.tagName || "tag"} content={block.segment.content} />
                 ) : (
@@ -192,33 +286,19 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
                   </pre>
                 );
               }
-              if (block.kind === "speech") {
-                const showName = !!name && !isUser && !lastWasSpeech;
-                lastWasSpeech = true;
+              if (block.kind === "speech" && block.segments.some((s) => s.type === "dialogue")) {
+                const { lead, said, after } = splitSpeech(block.segments);
+                const showName = named.has(`${partIndex}:${i}`) ? name : null;
                 return (
-                  <div key={i} className="flex flex-col gap-0.5">
-                    {showName && <SpeakerName name={name!} color={color} you={isUser} />}
-                    <p className="m-0 pl-5 sm:pl-6 text-[18px] leading-[1.55] whitespace-pre-wrap break-words">
-                      {block.segments.map((s, k) => renderInline(s, k, true))}
-                      {pen}
-                    </p>
-                  </div>
+                  <Fragment key={i}>
+                    {lead.length > 0 && line(lead, `${i}l`, true, null)}
+                    <Bubble name={showName} color={color} text={said} pen={after.length ? null : pen} />
+                    {after.length > 0 && line(after, `${i}a`, true, pen)}
+                  </Fragment>
                 );
               }
-              lastWasSpeech = false;
-              return (
-                <p
-                  key={i}
-                  className={`m-0 whitespace-pre-wrap break-words ${
-                    block.kind === "action"
-                      ? "italic text-[16px] leading-[1.55] text-fg-muted"
-                      : "text-[17px] leading-[1.6] text-[#2A2A30]"
-                  }`}
-                >
-                  {block.segments.map((s, k) => renderInline(s, k, false))}
-                  {pen}
-                </p>
-              );
+              // A paragraph that is only a thought, or only actions, is a quiet line.
+              return line(block.segments, String(i), block.kind !== "narration", pen);
             })}
           </Fragment>
         );
