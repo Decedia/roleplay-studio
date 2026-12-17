@@ -13,7 +13,8 @@ interface NewSceneProps {
   initialCharacterId?: string;
   initialPersonaId?: string;
   onBack: () => void;
-  onStart: (character: Character, persona: Persona, opening: string) => void;
+  /** castIds: the other characters of a group scene, in the order picked. */
+  onStart: (character: Character, persona: Persona, opening: string, castIds: string[]) => void;
   /** Adds a persona and returns it, so it can be picked right away. */
   onCreatePersona: (name: string, description: string) => Persona;
   onNewCharacter: () => void;
@@ -31,7 +32,12 @@ function tagline(character: Character): string {
 const CHECK = <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m5 12 5 5 9-10" /></svg>;
 
 export function NewScene({ characters, personas, initialCharacterId, initialPersonaId, onBack, onStart, onCreatePersona, onNewCharacter, fillNames }: NewSceneProps) {
-  const [characterId, setCharacterId] = useState(initialCharacterId ?? (characters.length === 1 ? characters[0].id : undefined));
+  // Everyone picked, in order; the first one opens the scene.
+  const [castIds, setCastIds] = useState<string[]>(() => {
+    const first = initialCharacterId ?? (characters.length === 1 ? characters[0].id : undefined);
+    return first ? [first] : [];
+  });
+  const characterId = castIds[0];
   const [personaId, setPersonaId] = useState(initialPersonaId ?? personas[0]?.id);
   const [openingIndex, setOpeningIndex] = useState(0);
   const [addingPersona, setAddingPersona] = useState(false);
@@ -46,9 +52,12 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
   }, [character]);
 
   const pickCharacter = (id: string) => {
-    setCharacterId(id);
-    setOpeningIndex(0);
-    openingsRef.current?.scrollTo({ left: 0 });
+    const next = castIds.includes(id) ? castIds.filter((c) => c !== id) : [...castIds, id];
+    if (next[0] !== castIds[0]) {
+      setOpeningIndex(0);
+      openingsRef.current?.scrollTo({ left: 0 });
+    }
+    setCastIds(next);
   };
 
   const goToOpening = (i: number) => {
@@ -71,28 +80,36 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
       <section className="flex flex-col gap-3" aria-labelledby="ns-who">
         <div className="flex items-baseline justify-between">
           <h2 id="ns-who" className="m-0 label-mono">1 · Who&apos;s in it</h2>
-          <span className="text-[13px] text-fg-muted">{character ? character.name : "Pick one"}</span>
+          <span className="text-[13px] text-fg-muted truncate">
+            {!character ? "Pick one or more" : castIds.length === 1 ? character.name : `${castIds.length} picked · ${character.name.split(" ")[0]} opens`}
+          </span>
         </div>
+        {characters.length > 1 && <p className="m-0 -mt-1 text-[13px] text-fg-muted">Pick more than one for a group scene. The first one picked opens it.</p>}
         {characters.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong px-5 py-6 text-center flex flex-col items-center gap-3">
             <p className="m-0 text-[15px] text-fg-muted">No characters yet.</p>
             <button onClick={onNewCharacter} className="btn-quiet">Create a character</button>
           </div>
         ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5" role="radiogroup" aria-labelledby="ns-who">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5" role="group" aria-labelledby="ns-who">
             {characters.map((c) => {
-              const on = c.id === characterId;
+              const order = castIds.indexOf(c.id);
+              const on = order >= 0;
               return (
                 <button
                   key={c.id}
-                  role="radio"
+                  role="checkbox"
                   aria-checked={on}
                   onClick={() => pickCharacter(c.id)}
                   className={`relative rounded-2xl bg-raised px-2 pt-4 pb-3 flex flex-col items-center gap-1.5 text-center transition-colors ${
                     on ? "border-2 border-fg" : "border border-line hover:border-line-strong"
                   }`}
                 >
-                  {on && <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-fg text-page flex items-center justify-center">{CHECK}</span>}
+                  {on && (
+                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-fg text-page flex items-center justify-center text-[12px] font-semibold">
+                      {castIds.length > 1 ? order + 1 : CHECK}
+                    </span>
+                  )}
                   <Avatar name={c.name} src={c.avatar} size={44} />
                   <span className="w-full font-story text-[16px] leading-tight text-fg truncate">{c.name}</span>
                   <span className="w-full text-[12px] text-fg-muted truncate">{tagline(c) || "\u00A0"}</span>
@@ -186,7 +203,7 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
       <div className="fixed lg:static bottom-0 left-0 right-0 z-50 px-5 lg:px-0 py-3 lg:py-0 bg-page lg:bg-transparent border-t border-line lg:border-0">
         <button
           disabled={!canStart}
-          onClick={() => character && persona && onStart(character, persona, openings[openingIndex] ?? character.firstMessage)}
+          onClick={() => character && persona && onStart(character, persona, openings[openingIndex] ?? character.firstMessage, castIds.slice(1))}
           className="btn-pen w-full h-[52px] text-[16px]"
         >
           Start scene

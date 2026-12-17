@@ -125,6 +125,10 @@ export interface Conversation {
   // Summarization fields
   summaryMemory?: string; // Compressed past context from summarization
   lastSummarizedIndex?: number; // Index of last message included in summary
+  /** Other characters in a group scene, besides characterId (who opened it). */
+  castIds?: string[];
+  /** Group scenes: the character who replies next; unset lets the model choose. */
+  nextSpeakerId?: string;
   /** The story this one was branched from, by "Branch from here". */
   branchOf?: { id: string; title: string };
 }

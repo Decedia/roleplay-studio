@@ -36,6 +36,7 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 // Import from modular chat structure
 import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
 import { Sheet } from "@/components/app/Sheet";
+import { Avatar } from "@/components/app/Avatar";
 import { TopBar, BottomBar, ModelChip, type MainTab } from "@/components/app/AppNav";
 import { StoriesHome } from "@/components/app/StoriesHome";
 import { NewScene } from "@/components/app/NewScene";
@@ -1357,6 +1358,8 @@ export default function Chat() {
   const [showMessageMenu, setShowMessageMenu] = useState<number | null>(null);
   // Text of the "Rewrite with a note" box; null while it is closed.
   const [rewriteNote, setRewriteNote] = useState<string | null>(null);
+  // "Add a character" picker of the scene panel.
+  const [addingToCast, setAddingToCast] = useState(false);
 
   // VN segment editing state
   
@@ -2251,7 +2254,7 @@ if (modelsResult.models.length > 0) {
   };
 
   /** Starts a story: the chosen opening becomes the character's first line. */
-  const createConversation = (character: Character, persona: Persona, greeting: string) => {
+  const createConversation = (character: Character, persona: Persona, greeting: string, castIds: string[] = []) => {
     const opening = replaceMacros(greeting, persona.name, character.name).trim();
     const now = Date.now();
     const newConversation: Conversation = {
@@ -2263,6 +2266,13 @@ if (modelsResult.models.length > 0) {
       updatedAt: now,
       summaryMemory: undefined,
       lastSummarizedIndex: 0,
+      ...(castIds.length > 0
+        ? {
+            castIds,
+            // A group story is named after everyone in it; rename it any time.
+            title: [character, ...castIds.map((id) => characters.find((c) => c.id === id))].filter(Boolean).map((c) => c!.name).join(" & "),
+          }
+        : {}),
     };
     setSelectedPersona(persona);
     setSelectedCharacter(character);
@@ -2328,6 +2338,31 @@ if (modelsResult.models.length > 0) {
 
 
 
+  /** The other characters in a group scene (missing or deleted ones are skipped). */
+  const sceneOthers = (conversation: Conversation | null): Character[] =>
+    (conversation?.castIds ?? [])
+      .filter((id) => id !== conversation?.characterId)
+      .map((id) => characters.find((c) => c.id === id))
+      .filter((c): c is Character => Boolean(c));
+
+  /** Group details for the prompt, or undefined for a one-character story. */
+  const sceneGroup = (conversation: Conversation | null) => {
+    const others = sceneOthers(conversation);
+    if (others.length === 0) return undefined;
+    const next = conversation?.nextSpeakerId;
+    const nextName = next ? [selectedCharacter, ...others].find((c) => c?.id === next)?.name : undefined;
+    return { others, nextName };
+  };
+
+  /** Changes fields of the open story and saves it. */
+  const patchCurrentConversation = (patch: Partial<Conversation>) => {
+    if (!currentConversation) return;
+    const id = currentConversation.id;
+    const apply = (c: Conversation): Conversation => ({ ...c, ...patch, updatedAt: Date.now() });
+    setCurrentConversation((prev) => (prev && prev.id === id ? apply(prev) : prev));
+    setConversations((prev) => prev.map((c) => (c.id === id ? apply(c) : c)));
+  };
+
   /**
    * The one path every chat request takes (send, Rewrite, new alternative,
    * Continue, edit and resend). It builds the prompt from `history`, streams
@@ -2384,7 +2419,8 @@ if (modelsResult.models.length > 0) {
         selectedPersona.description,
         history,
         globalInstructions,
-        currentConversation.summaryMemory
+        currentConversation.summaryMemory,
+        sceneGroup(currentConversation)
       );
 
       // With a summary, only messages after the summarized part are sent.
@@ -2892,6 +2928,8 @@ if (modelsResult.models.length > 0) {
       summaryMemory: summaryFits ? source.summaryMemory : undefined,
       lastSummarizedIndex: summaryFits ? source.lastSummarizedIndex : 0,
       branchOf: { id: source.id, title },
+      castIds: source.castIds,
+      nextSpeakerId: source.nextSpeakerId,
     };
     setConversations((prev) => [...prev, branch]);
     setCurrentConversation(branch);
@@ -3254,7 +3292,15 @@ if (modelsResult.models.length > 0) {
       selectedPersona.name,
       selectedPersona.description,
       currentConversation.messages,
-      globalInstructions
+      globalInstructions,
+      undefined,
+      (() => {
+        const others = (currentConversation.castIds ?? [])
+          .filter((id) => id !== currentConversation.characterId)
+          .map((id) => characters.find((c) => c.id === id))
+          .filter((c): c is Character => Boolean(c));
+        return others.length > 0 ? { others } : undefined;
+      })()
     );
     const systemTokens = estimateTokens(systemPrompt);
     
@@ -3265,7 +3311,7 @@ if (modelsResult.models.length > 0) {
     }, 0);
     
     return systemTokens + messageTokens;
-  }, [view, currentConversation, selectedCharacter, selectedPersona, globalInstructions]);
+  }, [view, currentConversation, selectedCharacter, selectedPersona, globalInstructions, characters]);
 
   const generatorContextTokens = useMemo(() => {
     if (view !== "generator" || !currentGeneratorSession) {
@@ -3320,7 +3366,7 @@ if (modelsResult.models.length > 0) {
                 </h1>
                 <p className={`truncate ${view === "chat" ? "font-mono text-[11px] uppercase tracking-[0.08em] text-fg-muted" : "text-sm text-fg-muted"}`}>
                   {view === "chat" && currentConversation
-                    ? `${currentConversation.title?.trim() && selectedCharacter ? `${selectedCharacter.name} · ` : ""}with ${selectedPersona?.name ?? "you"} · ${lineCountText(currentConversation.messages.filter(m => !m.isContinue).length)}`
+                    ? `${sceneOthers(currentConversation).length > 0 ? `${sceneOthers(currentConversation).length + 1} characters · ` : currentConversation.title?.trim() && selectedCharacter ? `${selectedCharacter.name} · ` : ""}with ${selectedPersona?.name ?? "you"} · ${lineCountText(currentConversation.messages.filter(m => !m.isContinue).length)}`
                     : `~${generatorContextTokens.toLocaleString()} context tokens · ${providerName}`}
                 </p>
               </div>
@@ -4218,6 +4264,34 @@ if (modelsResult.models.length > 0) {
         );
       })()}
 
+      {/* Add a character to the open scene */}
+      {view === "chat" && currentConversation && selectedCharacter && addingToCast && (
+        <Sheet label="Add a character" onClose={() => setAddingToCast(false)}>
+          <div className="label-mono mb-1">Add to this scene</div>
+          <p className="m-0 mb-3 text-[13px] text-fg-muted">They join from the next reply on. Earlier lines stay as they are.</p>
+          <div className="flex flex-col">
+            {characters
+              .filter((c) => c.id !== selectedCharacter.id && !(currentConversation.castIds ?? []).includes(c.id))
+              .map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    patchCurrentConversation({ castIds: [...(currentConversation.castIds ?? []), c.id] });
+                    setAddingToCast(false);
+                  }}
+                  className="w-full min-h-[56px] flex items-center gap-3 text-left border-b border-line last:border-b-0 hover:bg-sunken/60 transition-colors"
+                >
+                  <Avatar name={c.name} src={c.avatar} size={38} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-story text-[16px] text-fg truncate">{c.name}</span>
+                    <span className="block text-[12.5px] text-fg-muted truncate">{replaceMacros(c.description, selectedPersona?.name ?? "you", c.name)}</span>
+                  </span>
+                </button>
+              ))}
+          </div>
+        </Sheet>
+      )}
+
       {/* Rewrite with a note */}
       {view === "chat" && currentConversation && rewriteNote !== null && (
         <Sheet label="Rewrite with a note" onClose={() => setRewriteNote(null)}>
@@ -4283,24 +4357,48 @@ if (modelsResult.models.length > 0) {
             )}
             <section className="flex flex-col gap-2">
               <div className="label-mono">Cast</div>
-              <button
-                onClick={() => { setShowScenePanel(false); openCharacterEditor(selectedCharacter); }}
-                className={`${card} p-3 flex items-center gap-3 text-left hover:bg-sunken/60 transition-colors`}
-              >
-                {selectedCharacter.avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={selectedCharacter.avatar} alt="" className="w-11 h-11 rounded-full object-cover flex-shrink-0" />
-                ) : (
-                  <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white" style={{ background: speakerColor(selectedCharacter.name, selectedCharacter.name) }}>
-                    {selectedCharacter.name.charAt(0).toUpperCase()}
-                  </span>
-                )}
-                <span className="flex-1 min-w-0">
-                  <span className="block font-story text-[17px] text-fg truncate">{selectedCharacter.name}</span>
-                  <span className="block text-[12.5px] text-fg-muted truncate">{replaceMacros(selectedCharacter.description, selectedPersona?.name ?? "you", selectedCharacter.name)}</span>
-                </span>
-                {chev}
-              </button>
+              {[selectedCharacter, ...sceneOthers(currentConversation)].map((member, i) => (
+                <div key={member.id} className={`${card} flex items-center`}>
+                  <button
+                    onClick={() => { setShowScenePanel(false); openCharacterEditor(member); }}
+                    className="flex-1 min-w-0 p-3 flex items-center gap-3 text-left rounded-2xl hover:bg-sunken/60 transition-colors"
+                  >
+                    {member.avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={member.avatar} alt="" className="w-11 h-11 rounded-full object-cover flex-shrink-0" />
+                    ) : (
+                      <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white" style={{ background: speakerColor(member.name, selectedCharacter.name) }}>
+                        {member.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-story text-[17px] text-fg truncate">{member.name}</span>
+                      <span className="block text-[12.5px] text-fg-muted truncate">{replaceMacros(member.description, selectedPersona?.name ?? "you", member.name)}</span>
+                    </span>
+                    {i === 0 && chev}
+                  </button>
+                  {i > 0 && (
+                    <button
+                      onClick={() => {
+                        const castIds = (currentConversation.castIds ?? []).filter((id) => id !== member.id);
+                        patchCurrentConversation({
+                          castIds: castIds.length ? castIds : undefined,
+                          ...(currentConversation.nextSpeakerId === member.id ? { nextSpeakerId: undefined } : {}),
+                        });
+                      }}
+                      className="h-11 px-3 mr-1 rounded-xl text-[13px] font-medium text-fg-soft hover:text-pen hover:bg-sunken flex-shrink-0"
+                      aria-label={`Remove ${member.name} from this scene`}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+              {characters.some((c) => c.id !== selectedCharacter.id && !(currentConversation.castIds ?? []).includes(c.id)) && (
+                <button onClick={() => setAddingToCast(true)} className="rounded-2xl border border-dashed border-line-strong py-3 text-[14px] font-medium text-fg-soft hover:bg-sunken/60 transition-colors">
+                  + Add a character
+                </button>
+              )}
               {selectedPersona && (
                 <div className={`${card} p-3 flex items-center gap-3`}>
                   <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white bg-you">
@@ -4372,6 +4470,26 @@ if (modelsResult.models.length > 0) {
         <div className="fixed bottom-0 left-0 right-0 xl:right-[320px] border-t border-line bg-raised z-50">
           <div className="max-w-[680px] mx-auto px-3 sm:px-4 pt-2.5 pb-3 sm:pb-4">
             <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+              {selectedCharacter && sceneOthers(currentConversation).length > 0 && (
+                <div role="radiogroup" aria-label="Who replies next" className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                  <span className="label-mono mr-0.5 flex-shrink-0">Next</span>
+                  {[{ id: undefined as string | undefined, name: "Anyone" }, ...[selectedCharacter, ...sceneOthers(currentConversation)].map((c) => ({ id: c.id as string | undefined, name: c.name }))].map((option) => {
+                    const on = (currentConversation.nextSpeakerId ?? undefined) === option.id;
+                    return (
+                      <button
+                        key={option.id ?? "anyone"}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => patchCurrentConversation({ nextSpeakerId: option.id })}
+                        className={`h-8 px-3 rounded-full text-[13px] font-medium flex-shrink-0 transition-colors ${on ? "bg-fg text-page" : "border border-line-strong bg-raised text-fg-soft hover:bg-sunken"}`}
+                      >
+                        {option.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <div className="relative flex-shrink-0">
                   <button
