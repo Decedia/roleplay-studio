@@ -3925,7 +3925,7 @@ if (modelsResult.models.length > 0) {
                     return (
                       <section
                         key={originalIndex}
-                        className={`group relative flex flex-col gap-2 ${isUser && !userNarration ? "-mx-4 sm:-mx-6 px-4 sm:px-6 py-3.5 bg-you-tint border-y border-you-line sm:border sm:rounded-2xl" : ""}`}
+                        className="group relative flex flex-col gap-2"
                       >
                         {isEditing ? (
                           <div className="space-y-2">
@@ -3995,7 +3995,7 @@ if (modelsResult.models.length > 0) {
                             {!(showAlternatives || isLastAssistantMessage) ? (
                               <button
                                 onClick={() => setShowMessageMenu(originalIndex)}
-                                className={`absolute top-0 right-0 ${isUser && !userNarration ? "top-2 right-2 sm:right-3" : "-mt-2"} w-9 h-9 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-sunken [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition`}
+                                className={`absolute top-0 right-0 ${isUser && !userNarration ? "right-auto left-0" : "-mt-2"} w-9 h-9 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-sunken [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition`}
                                 aria-label="More for this line"
                                 title="More"
                               >
