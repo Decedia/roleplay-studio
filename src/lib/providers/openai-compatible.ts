@@ -11,6 +11,8 @@ interface OpenAISpec {
   label: string;
   /** Sends top_k; only services that accept it. */
   topK?: boolean;
+  /** Sends OpenRouter's reasoning effort when thinking is on. */
+  reasoning?: boolean;
   /** Returns a message when the settings can't work, e.g. a missing key. */
   check?: (config: ProviderConfig) => string | null;
   send: (config: ProviderConfig, payload: Record<string, unknown>, stream: boolean, signal?: AbortSignal) => Promise<Response>;
@@ -28,8 +30,19 @@ function buildPayload(spec: OpenAISpec, messages: Message[], config: ProviderCon
     max_tokens: options.maxTokens,
     top_p: options.topP,
     ...(spec.topK ? { top_k: options.topK } : {}),
+    // Thinking off sends nothing, so the model keeps its default: some models
+    // must think and reject effort "none".
+    ...(spec.reasoning && options.enableThinking ? { reasoning: { effort: (options.thinkingLevel || "MEDIUM").toLowerCase() } } : {}),
     ...(stream ? { stream: true } : {}),
   };
+}
+
+/** OpenRouter can send thinking only as reasoning_details pieces; joins their readable text. */
+function reasoningDetailsText(details: unknown): string {
+  if (!Array.isArray(details)) return "";
+  return details
+    .map((d: { type?: string; text?: unknown; summary?: unknown }) => (typeof d?.text === "string" ? d.text : typeof d?.summary === "string" ? d.summary : ""))
+    .join("");
 }
 
 export function openAICompatible(spec: OpenAISpec): { chat: Chat; stream: Stream } {
@@ -73,7 +86,7 @@ export function openAICompatible(spec: OpenAISpec): { chat: Chat; stream: Stream
       const failed = await readEvents(response, (data) => {
         if (data.error) return `${spec.label} stopped the reply: ${extractErrorMessage(data.error)}`;
         const delta = data.choices?.[0]?.delta;
-        const reasoning = delta?.reasoning || delta?.reasoning_content;
+        const reasoning = delta?.reasoning || delta?.reasoning_content || reasoningDetailsText(delta?.reasoning_details);
         if (reasoning) {
           thinking += reasoning;
           onChunk({ thinking });
@@ -197,7 +210,7 @@ export async function ollamaFetch(
 
 export const nvidiaNim = openAICompatible({ label: "NVIDIA NIM", topK: true, check: needsKey("NVIDIA NIM"), send: viaRoute("/api/nvidia-nim") });
 export const groq = openAICompatible({ label: "Groq", check: needsKey("Groq"), send: viaRoute("/api/groq") });
-export const openRouter = openAICompatible({ label: "OpenRouter", topK: true, check: needsKey("OpenRouter"), send: viaRoute("/api/open-router") });
+export const openRouter = openAICompatible({ label: "OpenRouter", topK: true, reasoning: true, check: needsKey("OpenRouter"), send: viaRoute("/api/open-router") });
 export const cohere = openAICompatible({ label: "Cohere", check: needsKey("Cohere"), send: viaRoute("/api/cohere") });
 export const stepFun = openAICompatible({ label: "StepFun", check: needsKey("StepFun"), send: viaRoute("/api/stepfun") });
 
