@@ -35,6 +35,8 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 
 // Import from modular chat structure
 import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
+import { explainReplyError } from "@/lib/reply-error";
+import { ModelSheet } from "@/components/app/ModelSheet";
 import { clearRestorePoints, listSettingsPoints, listStoryVersions, readStoredJson, restoreSettingsPoint, saveSettingsPoint, saveStoryVersion, STORY_EVERY_MS, type SettingsPoint, type StoryVersion } from "@/lib/restore-points";
 import { pointTime, StoryVersionsSheet } from "@/components/app/settings/RestorePoints";
 import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
@@ -995,6 +997,10 @@ export default function Chat() {
     setTimeout(() => setError(null), 300);
   };
 
+  // A failed reply shows under the story's last line until the next try.
+  const [replyError, setReplyError] = useState<{ conversationId: string; raw: string } | null>(null);
+  const [showReplyErrorWhy, setShowReplyErrorWhy] = useState(false);
+  const [showModelSheet, setShowModelSheet] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string>("");
   const [streamingThinking, setStreamingThinking] = useState<string>("");
   // Provider wait message, e.g. AI Horde queue position.
@@ -2477,6 +2483,11 @@ if (modelsResult.models.length > 0) {
     if (!currentConversation || !selectedPersona || !selectedCharacter) return;
 
     setError(null);
+    setReplyError(null);
+    const conversationId = currentConversation.id;
+    const fail = (raw: string) => {
+      if (!wasStopped()) setReplyError({ conversationId, raw });
+    };
     setIsLoading(true);
     setStreamingContent("");
     setStreamingThinking("");
@@ -2488,7 +2499,7 @@ if (modelsResult.models.length > 0) {
       setStreamingThinking("");
       setStreamStatus("");
       if (!content?.trim()) {
-        if (!wasStopped()) setError(EMPTY_REPLY_ERROR);
+        fail(EMPTY_REPLY_ERROR);
         return;
       }
       const thoughtSig = getThoughtSignature(globalSettings.modelId, activeProvider);
@@ -2568,7 +2579,7 @@ if (modelsResult.models.length > 0) {
       if (globalSettings.enableStreaming) {
         await streamChatMessage(messagesWithInstructions, profileConfig, options, (chunk) => {
           if (chunk.error) {
-            if (!wasStopped()) setError(extractErrorMessage(chunk.error));
+            fail(extractErrorMessage(chunk.error));
             return;
           }
           if (chunk.content !== undefined) setStreamingContent(chunk.content);
@@ -2579,14 +2590,14 @@ if (modelsResult.models.length > 0) {
       } else {
         const response = await sendChatMessage(messagesWithInstructions, profileConfig, options);
         if (response.error) {
-          if (!wasStopped()) setError(extractErrorMessage(response.error));
+          fail(extractErrorMessage(response.error));
         } else {
           finish(response.content, response.thinking);
         }
       }
     } catch (err) {
       console.error("Chat request error:", err);
-      if (!wasStopped()) setError(extractErrorMessage(err));
+      fail(extractErrorMessage(err));
     } finally {
       setIsLoading(false);
       setIsSending(false);
@@ -3448,7 +3459,7 @@ if (modelsResult.models.length > 0) {
         onNewScene={() => openNewScene()}
         modelLabel={modelLabel}
         connected={isConnected}
-        onModel={() => openSettings("connection")}
+        onModel={() => setShowModelSheet(true)}
       />
       {(view === "home" || view === "cast" || (view === "settings" && !settingsPage) || view === "personas" || (view === "generator" && !currentGeneratorSession)) && (
         <BottomBar active={mainTab} onTab={goToTab} onNewScene={() => openNewScene()} />
@@ -3515,17 +3526,6 @@ if (modelsResult.models.length > 0) {
                 <p className="whitespace-pre-wrap text-sm">{error}</p>
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
-                {!isLoading && currentConversation && selectedPersona && selectedCharacter && (
-                   <button
-                     onClick={() => handleRetry()}
-                     className="flex items-center gap-1.5 px-3 py-1.5 bg-line-strong hover:bg-line-strong text-fg rounded-lg transition-colors disabled:opacity-50 text-xs font-medium"
-                   >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                    Retry
-                  </button>
-                )}
                 <button
                   onClick={dismissError}
                   className="p-1.5 hover:bg-line-strong rounded-lg transition-colors text-fg-muted hover:text-fg"
@@ -3583,7 +3583,7 @@ if (modelsResult.models.length > 0) {
               fillNames={(text, persona, character) => replaceMacros(text, persona.name, character.name)}
               stripThinking={removeThinkTags}
               formatTime={formatChatTime}
-              modelChip={<ModelChip label={modelShort || providerName} connected={isConnected} onClick={() => openSettings("connection")} />}
+              modelChip={<ModelChip label={modelShort || providerName} connected={isConnected} onClick={() => setShowModelSheet(true)} />}
             />
           )}
 
@@ -4271,6 +4271,22 @@ if (modelsResult.models.length > 0) {
                       </section>
                     );
                   })}
+                  {!isLoading && replyError && replyError.conversationId === currentConversation.id && (() => {
+                    const why = explainReplyError(replyError.raw);
+                    const lastIsUser = currentConversation.messages[currentConversation.messages.length - 1]?.role === "user";
+                    return (
+                      <div role="alert" className={`flex flex-col gap-1.5 -mt-2 ${lastIsUser ? "items-end text-right" : "items-start"}`}>
+                        <span className="flex items-center gap-1.5 text-[13px] font-medium text-pen-soft">
+                          <svg className="w-[15px] h-[15px] flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M12 7.5v5.5M12 16.5h.01" /></svg>
+                          No reply · {why.short}
+                        </span>
+                        <span className="flex gap-1.5">
+                          <button onClick={() => handleRetry()} className="h-9 px-3.5 rounded-full bg-pen text-white text-[13.5px] font-semibold hover:bg-pen-soft">Try again</button>
+                          <button onClick={() => setShowReplyErrorWhy(true)} className="h-9 px-3 rounded-full border border-line-strong bg-raised text-[13.5px] text-fg hover:bg-sunken">Why?</button>
+                        </span>
+                      </div>
+                    );
+                  })()}
                   {isLoading && (() => {
                     const streamText = selectedPersona && selectedCharacter ? replaceMacros(streamingContent, selectedPersona.name, selectedCharacter.name) : streamingContent;
                     return (
@@ -4381,6 +4397,45 @@ if (modelsResult.models.length > 0) {
       })()}
 
       {/* Add a character to the open scene */}
+      {showModelSheet && (
+        <ModelSheet
+          provider={activeProvider}
+          providerName={AVAILABLE_PROVIDERS.find(p => p.id === activeProvider)?.name || "AI"}
+          modelId={globalSettings.modelId || getActiveProfile(activeProvider)?.selectedModel || ""}
+          modelName={providerModels[activeProvider]?.find(m => m.id === (globalSettings.modelId || getActiveProfile(activeProvider)?.selectedModel))?.name}
+          settings={globalSettings}
+          setSettings={setGlobalSettings}
+          onChangeModel={() => { setShowModelSheet(false); setShowReplyErrorWhy(false); openSettings("connection"); }}
+          onMoreSettings={() => { setShowModelSheet(false); openSettings("writing"); }}
+          onClose={() => setShowModelSheet(false)}
+        />
+      )}
+
+      {showReplyErrorWhy && replyError && currentConversation && replyError.conversationId === currentConversation.id && (() => {
+        const why = explainReplyError(replyError.raw);
+        const lastUser = currentConversation.messages.findLastIndex(m => m.role === "user");
+        return (
+          <Sheet label="Why there was no reply" onClose={() => setShowReplyErrorWhy(false)}>
+            <div className="flex flex-col gap-3">
+              <h2 className="m-0 font-story text-[22px] font-medium text-fg">{selectedCharacter ? `${selectedCharacter.name}'s reply didn't come through` : "The reply didn't come through"}</h2>
+              <p className="m-0 text-[14px] leading-relaxed text-fg-soft">{why.long}</p>
+              <p className="m-0 font-mono text-[11.5px] leading-relaxed text-fg-soft bg-sunken rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">{replyError.raw}</p>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => { setShowReplyErrorWhy(false); handleRetry(); }} className="btn-pen h-11 px-4">Try again</button>
+                {why.fix === "key" ? (
+                  <button onClick={() => { setShowReplyErrorWhy(false); openSettings("connection"); }} className="btn-quiet h-11 px-4">Check my key</button>
+                ) : (
+                  <button onClick={() => { setShowReplyErrorWhy(false); setShowModelSheet(true); }} className="btn-quiet h-11 px-4">Change model</button>
+                )}
+                {lastUser >= 0 && (
+                  <button onClick={() => { setShowReplyErrorWhy(false); handleStartEditMessage(lastUser); }} className="btn-quiet h-11 px-4">Edit my line</button>
+                )}
+              </div>
+            </div>
+          </Sheet>
+        );
+      })()}
+
       {storyVersions && currentConversation && (
         <StoryVersionsSheet
           versions={storyVersions}
@@ -4581,7 +4636,7 @@ if (modelsResult.models.length > 0) {
               <button className={row} onClick={() => openSettings("tools")}>
                 <span className="flex-1"><span className="block text-[15px] font-medium text-fg">Tools</span><span className="block text-[12.5px] text-fg-muted">Tags, logs, last request</span></span>{chev}
               </button>
-              <button className={row} onClick={() => openSettings("connection")}>
+              <button className={row} onClick={() => { setShowScenePanel(false); setShowModelSheet(true); }}>
                 <span className="flex-1 min-w-0"><span className="block text-[15px] font-medium text-fg">Model</span><span className="block font-mono text-[11px] text-fg-muted truncate" title={modelId}>{providerName}{modelId ? ` · ${modelId.split("/").pop()}` : ""} · ~{contextTokens.toLocaleString()} tokens</span></span>{chev}
               </button>
             </section>
