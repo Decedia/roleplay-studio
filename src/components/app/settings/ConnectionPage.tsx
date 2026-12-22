@@ -3,7 +3,8 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { AVAILABLE_PROVIDERS, DEFAULT_KOBOLD_HORDE_MODEL, type FetchedModel } from "@/lib/providers";
 import { ollamaBaseUrl } from "@/lib/providers/openai-compatible";
-import type { ConnectionStatus, GlobalSettings, LLMProviderType, ProviderConfig, ProviderProfile, VertexLocation, VertexMode } from "@/lib/types";
+import type { ConnectionStatus, GlobalSettings, LLMProviderType, ProviderConfig, ProviderProfile, VertexLocation, VertexMode, ZaiRegion } from "@/lib/types";
+import { LimitsBlock } from "./LimitsBlock";
 import { limitsForModel } from "@/lib/token-limits";
 import { Sheet } from "@/components/app/Sheet";
 import { Card, Chevron, Field, SectionLabel, SettingsPage, areaClass, inputClass } from "./ui";
@@ -19,6 +20,8 @@ const BLURBS: Record<LLMProviderType, string> = {
   cohere: "Command models",
   ollama: "Your own computer or server",
   stepfun: "Step models",
+  zai: "GLM models, some free",
+  cloudflare: "Open models, free every day",
   "custom-openai": "Any OpenAI-compatible address",
 };
 
@@ -31,6 +34,8 @@ const KEY_LINKS: Partial<Record<LLMProviderType, { href: string; button: string 
   "kobold-horde": { href: "https://aihorde.net/register", button: "Get API key" },
   cohere: { href: "https://dashboard.cohere.com/api-keys", button: "Get API key" },
   stepfun: { href: "https://platform.stepfun.ai/interface-key", button: "Get API key" },
+  zai: { href: "https://z.ai/manage-apikey/apikey-list", button: "Get API key" },
+  cloudflare: { href: "https://dash.cloudflare.com/profile/api-tokens", button: "Get API token" },
   "google-vertex": { href: "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/api-keys", button: "How to get a key" },
   ollama: { href: "https://ollama.com/download", button: "Download Ollama" },
 };
@@ -60,7 +65,7 @@ const VERTEX_LOCATIONS: { id: VertexLocation; label: string }[] = [
 ];
 
 const providerName = (id: LLMProviderType) => AVAILABLE_PROVIDERS.find((p) => p.id === id)?.name ?? id;
-const isFree = (id: string) => id.toLowerCase().includes("free");
+const isFree = (id: string, model?: FetchedModel) => Boolean(model?.free) || id.toLowerCase().includes("free");
 
 interface ConnectionPageProps {
   onBack: () => void;
@@ -113,10 +118,10 @@ export function ConnectionPage(props: ConnectionPageProps) {
     setProviderConfigs((prev) => ({ ...prev, [editing]: { ...prev[editing], profiles: [...prev[editing].profiles, created], activeProfileId: created.id } }));
   };
 
-  const keyField = (placeholder: string) => (
+  const keyField = (placeholder: string, label?: string, hint?: string) => (
     <Field
-      label={editing === "kobold-horde" ? "API key (optional)" : "API key"}
-      hint={editing === "kobold-horde" ? "Without a key you wait behind everyone else." : undefined}
+      label={label ?? (editing === "kobold-horde" ? "API key (optional)" : "API key")}
+      hint={hint}
     >
       <input type="password" autoComplete="off" value={profile?.apiKey ?? ""} onChange={(e) => updateProfile({ apiKey: e.target.value })} placeholder={placeholder} className={`${inputClass} ${profile?.apiKey ? "font-mono" : ""}`} />
     </Field>
@@ -174,6 +179,29 @@ export function ConnectionPage(props: ConnectionPageProps) {
             <Field label="Address" hint="Addresses on this computer are called straight from your browser. Start Ollama with OLLAMA_ORIGINS set to this website.">
               <input value={profile?.baseUrl ?? ""} onChange={(e) => updateProfile({ baseUrl: e.target.value, lastUsedPreset: "" })} placeholder="http://localhost:11434/v1" className={inputClass} />
             </Field>
+          </>
+        );
+      case "kobold-horde":
+        return keyField("Paste your key", undefined, "Without a key you wait behind everyone else.");
+      case "zai":
+        return (
+          <>
+            <Field label="Site" hint="A key only works on the site you made it on.">
+              <select value={profile?.zaiRegion ?? "intl"} onChange={(e) => updateProfile({ zaiRegion: e.target.value as ZaiRegion })} className={inputClass}>
+                <option value="intl">International (z.ai)</option>
+                <option value="cn">China (bigmodel.cn)</option>
+              </select>
+            </Field>
+            {keyField("Paste your key")}
+          </>
+        );
+      case "cloudflare":
+        return (
+          <>
+            <Field label="Account ID" hint="32 letters and numbers. In the Cloudflare dashboard, open Workers AI and choose Use REST API.">
+              <input value={profile?.accountId ?? ""} onChange={(e) => updateProfile({ accountId: e.target.value.trim() })} placeholder="0123456789abcdef0123456789abcdef" className={`${inputClass} ${profile?.accountId ? "font-mono" : ""}`} />
+            </Field>
+            {keyField("Paste your token", "API token", "Make one with the Workers AI template.")}
           </>
         );
       default:
@@ -243,7 +271,7 @@ export function ConnectionPage(props: ConnectionPageProps) {
                 <span className="block text-[15px] font-medium text-fg truncate">{model?.name || shortId || "Choose a model"}</span>
                 {modelId && <span className="block font-mono text-[11px] text-fg-muted truncate">{modelId}</span>}
               </span>
-              {modelId && isFree(modelId) && <span className="font-mono text-[10px] font-semibold text-ok bg-[#E9F5EE] px-1.5 py-0.5 rounded">FREE</span>}
+              {modelId && isFree(modelId, model) && <span className="font-mono text-[10px] font-semibold text-ok bg-[#E9F5EE] px-1.5 py-0.5 rounded">FREE</span>}
               <Chevron />
             </button>
             {editing === "open-router" && (
@@ -251,6 +279,8 @@ export function ConnectionPage(props: ConnectionPageProps) {
             )}
           </div>
         )}
+
+        <LimitsBlock provider={editing} apiKey={profile?.apiKey ?? ""} />
       </Card>
 
       <SectionLabel>Other services</SectionLabel>
@@ -352,8 +382,8 @@ function ModelSheet({ models, loading, selected, typeOnly, onPick, onClose }: {
   const q = query.trim().toLowerCase();
   const shown = models.filter((m) => m.id.toLowerCase().includes(q) || m.name?.toLowerCase().includes(q));
   const groups = [
-    { label: "Free", items: shown.filter((m) => isFree(m.id)) },
-    { label: "Paid", items: shown.filter((m) => !isFree(m.id)) },
+    { label: "Free", items: shown.filter((m) => isFree(m.id, m)) },
+    { label: "Paid", items: shown.filter((m) => !isFree(m.id, m)) },
   ].filter((g) => g.items.length > 0);
   const exact = models.some((m) => m.id.toLowerCase() === q);
 

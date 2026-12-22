@@ -1,6 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractErrorMessage } from "@/lib/errorUtils";
 import { readJsonBody, readUpstreamError } from "@/lib/server/proxy";
+import { CLOUDFLARE_ACCOUNT_ERROR, cloudflareAccountBase, zaiBaseUrl } from "@/lib/server/services";
+
+/** Z.AI's free models (docs.z.ai pricing, Dec 2026). Every other GLM model is paid. */
+const ZAI_FREE = new Set(["glm-4.7-flash", "glm-4.6v-flash", "glm-4.5-flash"]);
+
+/** Shown when Z.AI's model list can't be read: the free models first. */
+const ZAI_KNOWN = [
+  { id: "glm-4.7-flash", name: "GLM-4.7 Flash", context: 200000, max_tokens: 8192 },
+  { id: "glm-4.6v-flash", name: "GLM-4.6V Flash", context: 128000, max_tokens: 8192 },
+  { id: "glm-4.5-flash", name: "GLM-4.5 Flash", context: 128000, max_tokens: 8192 },
+  { id: "glm-5.4", name: "GLM-5.4", context: 200000, max_tokens: 8192 },
+  { id: "glm-5.3", name: "GLM-5.3", context: 200000, max_tokens: 8192 },
+  { id: "glm-4.7", name: "GLM-4.7", context: 200000, max_tokens: 8192 },
+];
 
 const VERTEX_LOCATION = /^(global|[a-z]+-[a-z]+\d+)$/;
 const VERTEX_PROJECT_ID = /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/;
@@ -403,6 +417,54 @@ export async function POST(request: NextRequest) {
             };
           });
 
+        return NextResponse.json({ models });
+      }
+
+      case "zai": {
+        if (!apiKey) return NextResponse.json({ error: "API key is required for Z.AI" }, { status: 400 });
+        const known = ZAI_KNOWN.map((m) => ({ ...m, provider: "zai", free: ZAI_FREE.has(m.id) }));
+        const response = await fetch(`${zaiBaseUrl(text("region"))}/models`, {
+          headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+        });
+        // A wrong key must fail here, so Connect doesn't say "Works".
+        if (response.status === 401 || response.status === 403) {
+          return NextResponse.json({ error: await readUpstreamError(response) }, { status: response.status });
+        }
+        // The model list isn't in Z.AI's documentation; fall back to the known models.
+        if (!response.ok) return NextResponse.json({ models: known });
+        const data = await response.json().catch(() => null);
+        const listed: string[] = (data?.data || []).map((m: { id?: string }) => m.id).filter((id: unknown): id is string => typeof id === "string");
+        if (listed.length === 0) return NextResponse.json({ models: known });
+        const models = listed
+          .filter((id) => /^glm-/i.test(id))
+          .map((id) => known.find((k) => k.id === id) ?? { id, provider: "zai", name: id.toUpperCase().replace(/^GLM-/, "GLM-"), context: 128000, max_tokens: 8192, free: ZAI_FREE.has(id) });
+        // Free models Z.AI forgets to list still work.
+        for (const k of known) if (k.free && !models.some((m) => m.id === k.id)) models.push(k);
+        return NextResponse.json({ models });
+      }
+
+      case "cloudflare": {
+        if (!apiKey) return NextResponse.json({ error: "API token is required for Cloudflare" }, { status: 400 });
+        const base = cloudflareAccountBase(text("accountId"));
+        if (!base) return NextResponse.json({ error: CLOUDFLARE_ACCOUNT_ERROR }, { status: 400 });
+        const response = await fetch(`${base}/models/search?task=${encodeURIComponent("Text Generation")}&hide_experimental=true&per_page=100`, {
+          headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+        });
+        if (!response.ok) return NextResponse.json({ error: await readUpstreamError(response) }, { status: response.status });
+        const data = await response.json();
+        type CfModel = { name?: string; description?: string; properties?: { property_id?: string; value?: unknown }[] };
+        const prop = (m: CfModel, id: string) => Number(m.properties?.find((p) => p.property_id === id)?.value) || undefined;
+        const models = ((data?.result || []) as CfModel[])
+          .filter((m) => typeof m.name === "string")
+          .map((m) => ({
+            id: m.name as string,
+            provider: "cloudflare",
+            name: (m.name as string).split("/").pop() as string,
+            context: prop(m, "context_window") || 32768,
+            max_tokens: Math.min(prop(m, "max_total_tokens") || 4096, 8192),
+            // Every Workers AI model runs on the daily free neurons.
+            free: true,
+          }));
         return NextResponse.json({ models });
       }
 
