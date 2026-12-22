@@ -1,5 +1,6 @@
 import type { ChatResponse, Message, ProviderConfig, StreamCallback } from "../types";
 import { extractErrorMessage } from "../errorUtils";
+import { recordRateLimits } from "../service-limits";
 import { arrangeMessages, errorText, isAbort, readEvents, readJson, sendWithRetry, type ChatOptions } from "./request";
 
 /**
@@ -13,6 +14,8 @@ interface OpenAISpec {
   topK?: boolean;
   /** Sends OpenRouter's reasoning effort when thinking is on. */
   reasoning?: boolean;
+  /** Sends Z.AI's thinking switch, on or off, from the Thinking setting. */
+  thinkingSwitch?: boolean;
   /** Returns a message when the settings can't work, e.g. a missing key. */
   check?: (config: ProviderConfig) => string | null;
   send: (config: ProviderConfig, payload: Record<string, unknown>, stream: boolean, signal?: AbortSignal) => Promise<Response>;
@@ -33,6 +36,7 @@ function buildPayload(spec: OpenAISpec, messages: Message[], config: ProviderCon
     // Thinking off sends nothing, so the model keeps its default: some models
     // must think and reject effort "none".
     ...(spec.reasoning && options.enableThinking ? { reasoning: { effort: (options.thinkingLevel || "MEDIUM").toLowerCase() } } : {}),
+    ...(spec.thinkingSwitch ? { thinking: { type: options.enableThinking ? "enabled" : "disabled" } } : {}),
     ...(stream ? { stream: true } : {}),
   };
 }
@@ -115,13 +119,16 @@ const needsKey = (label: string) => (config: ProviderConfig) => (config.apiKey ?
 
 /** Calls one of the app's bearer-key proxy routes (src/app/api/<route>). */
 function viaRoute(route: string, extra?: (config: ProviderConfig) => Record<string, unknown>): OpenAISpec["send"] {
-  return (config, payload, stream, signal) =>
-    fetch(route, {
+  return async (config, payload, stream, signal) => {
+    const response = await fetch(route, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ endpoint: "chat/completions", apiKey: config.apiKey, payload, stream, ...extra?.(config) }),
       signal,
     });
+    recordRateLimits(config.type, response.headers);
+    return response;
+  };
 }
 
 const activeProfile = (config: ProviderConfig) =>
@@ -213,6 +220,20 @@ export const groq = openAICompatible({ label: "Groq", check: needsKey("Groq"), s
 export const openRouter = openAICompatible({ label: "OpenRouter", topK: true, reasoning: true, check: needsKey("OpenRouter"), send: viaRoute("/api/open-router") });
 export const cohere = openAICompatible({ label: "Cohere", check: needsKey("Cohere"), send: viaRoute("/api/cohere") });
 export const stepFun = openAICompatible({ label: "StepFun", check: needsKey("StepFun"), send: viaRoute("/api/stepfun") });
+
+export const zai = openAICompatible({
+  label: "Z.AI",
+  thinkingSwitch: true,
+  check: needsKey("Z.AI"),
+  send: viaRoute("/api/zai", (config) => ({ region: activeProfile(config)?.zaiRegion ?? "intl" })),
+});
+
+export const cloudflare = openAICompatible({
+  label: "Cloudflare",
+  check: (config) =>
+    !config.apiKey ? "Add your Cloudflare API token in Settings, Connection." : !activeProfile(config)?.accountId?.trim() ? "Add your Cloudflare account ID in Settings, Connection." : null,
+  send: viaRoute("/api/cloudflare", (config) => ({ accountId: activeProfile(config)?.accountId?.trim() })),
+});
 
 export const customOpenAI = openAICompatible({
   label: "Your service",

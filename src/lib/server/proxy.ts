@@ -38,6 +38,18 @@ export async function readUpstreamError(response: Response): Promise<string> {
   }
 }
 
+/**
+ * Rate-limit headers the provider sent (x-ratelimit-*, ratelimit-*), passed on
+ * so the app can show how much of the limit is left.
+ */
+function rateLimitHeaders(response: Response): Record<string, string> {
+  const out: Record<string, string> = {};
+  response.headers.forEach((value, name) => {
+    if (/^(x-)?ratelimit-/i.test(name)) out[name.toLowerCase()] = value;
+  });
+  return out;
+}
+
 interface ProxyOptions {
   url: string;
   method?: "GET" | "POST";
@@ -98,7 +110,7 @@ export async function proxyUpstream(request: NextRequest, options: ProxyOptions)
     const error = await readUpstreamError(response);
     // Keep the wait a busy service asks for, so the app can retry in time.
     const retryAfter = response.headers.get("retry-after");
-    return NextResponse.json({ error }, { status: response.status, headers: retryAfter ? { "Retry-After": retryAfter } : undefined });
+    return NextResponse.json({ error }, { status: response.status, headers: { ...rateLimitHeaders(response), ...(retryAfter ? { "Retry-After": retryAfter } : {}) } });
   }
 
   if (stream) {
@@ -110,6 +122,7 @@ export async function proxyUpstream(request: NextRequest, options: ProxyOptions)
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
+        ...rateLimitHeaders(response),
       },
     });
   }
@@ -117,7 +130,7 @@ export async function proxyUpstream(request: NextRequest, options: ProxyOptions)
   request.signal.removeEventListener("abort", onClientAbort);
   const text = await response.text();
   try {
-    return NextResponse.json(text ? JSON.parse(text) : {});
+    return NextResponse.json(text ? JSON.parse(text) : {}, { headers: rateLimitHeaders(response) });
   } catch {
     return jsonError(`The provider sent a response that is not JSON: ${text.slice(0, 200)}`, 502);
   }

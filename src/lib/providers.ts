@@ -20,7 +20,7 @@ import {
 import { extractErrorMessage } from "./errorUtils";
 import { readJson, type ChatOptions } from "./providers/request";
 import { googleAIStudio, googleVertex } from "./providers/gemini";
-import { cohere, customOpenAI, groq, nvidiaNim, ollama, ollamaFetch, openRouter, stepFun } from "./providers/openai-compatible";
+import { cloudflare, cohere, customOpenAI, groq, nvidiaNim, ollama, ollamaFetch, openRouter, stepFun, zai } from "./providers/openai-compatible";
 
 
 // Re-export types for convenience
@@ -435,6 +435,27 @@ export const AVAILABLE_PROVIDERS: LLMProvider[] = [
     ],
   },
   {
+    id: "zai",
+    name: "Z.AI",
+    description: "GLM models from Zhipu, with free Flash models",
+    requiresApiKey: true,
+    models: [
+      { id: "glm-4.7-flash", name: "GLM-4.7 Flash", provider: "zai", contextWindow: 200000, maxTokens: 8192, supportsThinking: true },
+      { id: "glm-4.6v-flash", name: "GLM-4.6V Flash", provider: "zai", contextWindow: 128000, maxTokens: 8192, supportsThinking: true },
+      { id: "glm-4.5-flash", name: "GLM-4.5 Flash", provider: "zai", contextWindow: 128000, maxTokens: 8192, supportsThinking: true },
+    ],
+  },
+  {
+    id: "cloudflare",
+    name: "Cloudflare Workers AI",
+    description: "Open models on Cloudflare, free up to 10,000 neurons a day",
+    requiresApiKey: true,
+    models: [
+      { id: "@cf/openai/gpt-oss-120b", name: "gpt-oss-120b", provider: "cloudflare", contextWindow: 128000, maxTokens: 8192 },
+      { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", name: "llama-3.3-70b-instruct-fp8-fast", provider: "cloudflare", contextWindow: 24000, maxTokens: 4096 },
+    ],
+  },
+  {
     id: "custom-openai",
      name: "Custom OpenAI",
      description: "Any OpenAI-compatible API endpoint with custom base URL and API key",
@@ -638,13 +659,31 @@ export const fetchModelsFromProvider = async (
 };
 
 /** Asks the server for a provider's model list. The key goes in the body, never the URL. */
-function postModelsRequest(provider: string, apiKey: string) {
+function postModelsRequest(provider: string, apiKey: string, extra: Record<string, unknown> = {}) {
   return fetch("/api/models", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider, apiKey }),
+    body: JSON.stringify({ provider, apiKey, ...extra }),
   });
 }
+
+const activeProfileOf = (config: ProviderConfig) =>
+  config.profiles?.find((p) => p.id === config.activeProfileId) ?? config.profiles?.[0];
+
+/** Model list through /api/models; extra carries the settings the service's URL needs. */
+const fetchListedModels = (provider: "zai" | "cloudflare") => async (config: ProviderConfig): Promise<{ models: FetchedModel[]; error?: string }> => {
+  if (!config.apiKey) return { models: [], error: "API key is required" };
+  const profile = activeProfileOf(config);
+  const extra = provider === "zai" ? { region: profile?.zaiRegion ?? "intl" } : { accountId: profile?.accountId?.trim() };
+  try {
+    const response = await postModelsRequest(provider, config.apiKey, extra);
+    const data = await readJson(response);
+    if (!response.ok || data.error) return { models: [], error: extractErrorMessage(data.error) || `HTTP ${response.status}` };
+    return { models: data.models || [] };
+  } catch (error) {
+    return { models: [], error: extractErrorMessage(error) };
+  }
+};
 
 const fetchStepFunModels = async (config: ProviderConfig): Promise<{ models: FetchedModel[]; error?: string }> => {
   if (!config.apiKey) {
@@ -992,5 +1031,38 @@ providerRegistry.register({
   connectionTest: (config) => pingProvider("stepfun", config),
   modelFetch: fetchStepFunModels,
 });
+
+providerRegistry.register({
+  id: "zai",
+  name: "Z.AI",
+  description: "GLM models from Zhipu",
+  requiresApiKey: true,
+  supportsProfiles: false,
+  supportsModelFetch: true,
+  defaultModel: "glm-4.7-flash",
+  models: AVAILABLE_PROVIDERS.find((p) => p.id === "zai")?.models || [],
+  chat: zai.chat,
+  stream: zai.stream,
+  connectionTest: (config) => pingProvider("zai", config),
+  modelFetch: fetchListedModels("zai"),
+});
+
+providerRegistry.register({
+  id: "cloudflare",
+  name: "Cloudflare Workers AI",
+  description: "Open models on Cloudflare's network",
+  requiresApiKey: true,
+  supportsProfiles: false,
+  supportsModelFetch: true,
+  defaultModel: "@cf/openai/gpt-oss-120b",
+  models: AVAILABLE_PROVIDERS.find((p) => p.id === "cloudflare")?.models || [],
+  chat: cloudflare.chat,
+  stream: cloudflare.stream,
+  connectionTest: (config) => pingProvider("cloudflare", config),
+  modelFetch: fetchListedModels("cloudflare"),
+});
+
+/** Every service, in the order the app lists them. */
+export const PROVIDER_IDS: LLMProviderType[] = AVAILABLE_PROVIDERS.map((p) => p.id);
 
 export { providerRegistry };

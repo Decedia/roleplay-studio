@@ -18,6 +18,7 @@ import {
   FetchedModel,
   DEFAULT_KOBOLD_HORDE_MODEL,
   providerRegistry,
+  PROVIDER_IDS,
 } from "@/lib/providers";
 import { useToast } from "@/hooks/useToast";
 import {
@@ -1726,8 +1727,7 @@ export default function Chat() {
           }
           
           // Ensure all providers exist in loaded configs
-          const allProviders: LLMProviderType[] = ["google-ai-studio", "google-vertex", "nvidia-nim", "groq", "open-router", "kobold-horde", "cohere", "ollama", "custom-openai", "stepfun"];
-          allProviders.forEach(key => {
+          PROVIDER_IDS.forEach(key => {
             if (!configs[key]) {
               configs[key] = { type: key, isEnabled: false, profiles: [], activeProfileId: null };
             }
@@ -1740,21 +1740,9 @@ export default function Chat() {
         }
       } else {
         // Check for old per-provider storage (for users upgrading from older versions)
-        const providers: LLMProviderType[] = ["google-ai-studio", "google-vertex", "nvidia-nim", "groq", "open-router", "kobold-horde", "cohere", "ollama", "custom-openai", "stepfun"];
-        const migratedConfigs: Record<LLMProviderType, ProviderConfig> = {
-          "google-ai-studio": { type: "google-ai-studio", isEnabled: false, profiles: [], activeProfileId: null },
-          "google-vertex": { type: "google-vertex", isEnabled: false, profiles: [], activeProfileId: null },
-          "nvidia-nim": { type: "nvidia-nim", isEnabled: false, profiles: [], activeProfileId: null },
-          "groq": { type: "groq", isEnabled: false, profiles: [], activeProfileId: null },
-          "open-router": { type: "open-router", isEnabled: false, profiles: [], activeProfileId: null },
-          "kobold-horde": { type: "kobold-horde", isEnabled: false, profiles: [], activeProfileId: null },
-          "cohere": { type: "cohere", isEnabled: false, profiles: [], activeProfileId: null },
-          "ollama": { type: "ollama", isEnabled: false, profiles: [], activeProfileId: null },
-          "custom-openai": { type: "custom-openai", isEnabled: false, profiles: [], activeProfileId: null },
-          "stepfun": { type: "stepfun", isEnabled: false, profiles: [], activeProfileId: null },
-        };
+        const migratedConfigs = getDefaultProviderConfig();
         
-        providers.forEach(providerType => {
+        PROVIDER_IDS.forEach(providerType => {
           const oldKey = getProviderConfigKey(providerType);
           const oldConfigStr = localStorage.getItem(oldKey);
           if (oldConfigStr) {
@@ -2061,7 +2049,7 @@ export default function Chat() {
       }
 
       // Import active provider
-      if (json.activeProvider && ["google-ai-studio", "google-vertex", "nvidia-nim", "groq", "open-router", "kobold-horde", "cohere", "ollama", "custom-openai", "stepfun"].includes(json.activeProvider)) {
+      if (json.activeProvider && PROVIDER_IDS.includes(json.activeProvider)) {
         setActiveProvider(json.activeProvider);
       }
 
@@ -2081,7 +2069,8 @@ export default function Chat() {
 const handleConnectProvider = async (providerType: LLMProviderType) => {
   // Set as active provider
   setActiveProvider(providerType);
-  addToast(`Connecting to ${providerType}...`);
+  const serviceName = providerRegistry.get(providerType)?.name ?? providerType;
+  addToast(`Connecting to ${serviceName}...`);
   
   // Get the active profile for this provider
       const config = providerConfigs[providerType];
@@ -2160,7 +2149,7 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
 // Fetch models for providers that support dynamic model fetching
           // Fetching the model list also checks the key, so a wrong key
           // shows an error instead of "Connected".
-          if ((providerType === "google-ai-studio" || providerType === "google-vertex" || providerType === "open-router" || providerType === "groq" || providerType === "nvidia-nim" || providerType === "kobold-horde" || providerType === "custom-openai" || providerType === "stepfun" || providerType === "cohere") && (activeProfile?.apiKey || providerType === "kobold-horde")) {
+          if (providerType !== "ollama" && (activeProfile?.apiKey || providerType === "kobold-horde")) {
           setModelsFetching(prev => ({ ...prev, [providerType]: true }));
           const modelsResult = await fetchModelsFromProvider(providerType, profileConfig);
           setModelsFetching(prev => ({ ...prev, [providerType]: false }));
@@ -2178,8 +2167,8 @@ if (modelsResult.models.length > 0) {
                 if (aWorkers !== bWorkers) return bWorkers - aWorkers;
               }
               // For other providers, sort free first, then paid
-              const aFree = a.id.toLowerCase().includes('free') || a.id.toLowerCase().includes('free:');
-              const bFree = b.id.toLowerCase().includes('free') || b.id.toLowerCase().includes('free:');
+              const aFree = a.free || a.id.toLowerCase().includes('free');
+              const bFree = b.free || b.id.toLowerCase().includes('free');
               if (aFree && !bFree) return -1;
               if (!aFree && bFree) return 1;
               return 0;
@@ -2221,7 +2210,7 @@ if (modelsResult.models.length > 0) {
             message: "Connected"
           }
         }));
-        addToast(`Connected to ${providerType}`, 'success');
+        addToast(`Connected to ${serviceName}`, 'success');
       } catch (error) {
         setConnectionStatus(prev => ({
           ...prev,
@@ -2230,7 +2219,7 @@ if (modelsResult.models.length > 0) {
             message: error instanceof Error ? error.message : "Connection failed"
           }
         }));
-        addToast(`Failed to connect to ${providerType}: ${error instanceof Error ? error.message : "Connection failed"}`, 'error');
+        addToast(`Failed to connect to ${serviceName}: ${error instanceof Error ? error.message : "Connection failed"}`, 'error');
         return;
       }
    };

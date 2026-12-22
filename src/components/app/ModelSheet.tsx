@@ -10,10 +10,12 @@ type ThinkingSupport =
   | { kind: "budget" }       // Gemini 2.5: off, or a budget
   | { kind: "level"; alwaysOn: boolean; levels: ThinkingLevel[] } // Gemini 3+
   | { kind: "effort" }       // OpenRouter: asks for an effort when on
+  | { kind: "switch" }       // Z.AI: on or off, no levels
   | { kind: "auto" };        // the service decides; thinking shows if sent
 
 export function thinkingSupport(provider: LLMProviderType, modelId: string): ThinkingSupport {
   if (provider === "open-router") return { kind: "effort" };
+  if (provider === "zai") return { kind: "switch" };
   if (provider !== "google-ai-studio" && provider !== "google-vertex") return { kind: "auto" };
   const id = modelId.toLowerCase();
   const version = id.match(/gemini-(\d+)(?:\.(\d+))?/);
@@ -55,10 +57,13 @@ export function ModelSheet({ providerName, modelId, modelName, provider, setting
   const pick = (level: ThinkingLevel) =>
     setSettings((p) => ({ ...p, enableThinking: true, ...(usesBudget ? { thinkingBudget: level } : { thinkingLevel: level }) }));
 
+  const showLevels = support.kind !== "auto" && support.kind !== "switch" && on;
+
   const hint =
     support.kind === "auto" ? "This service decides. Thinking shows above replies when the model sends it."
     : support.kind === "level" && support.alwaysOn ? "Always on for this model. You choose how hard it thinks."
     : support.kind === "effort" ? "Plans before it writes. Off uses the model's own default."
+    : support.kind === "switch" ? "Plans before it writes. Slower, often better. This service has no levels."
     : "Plans before it writes. Slower, often better.";
 
   return (
@@ -75,7 +80,7 @@ export function ModelSheet({ providerName, modelId, modelName, provider, setting
         </button>
 
         <div className="rounded-[14px] border border-line bg-raised overflow-hidden">
-          <div className={`min-h-[60px] px-3.5 py-2.5 flex items-center gap-3 ${support.kind !== "auto" && on ? "border-b border-line" : ""}`}>
+          <div className={`min-h-[60px] px-3.5 py-2.5 flex items-center gap-3 ${showLevels ? "border-b border-line" : ""}`}>
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-medium text-fg">Thinking</span>
               <span className="block text-[12.5px] leading-snug text-fg-muted">{hint}</span>
@@ -84,7 +89,7 @@ export function ModelSheet({ providerName, modelId, modelName, provider, setting
               <ToggleSwitch checked={settings.enableThinking} onCheckedChange={(v) => setSettings((p) => ({ ...p, enableThinking: v }))} />
             )}
           </div>
-          {support.kind !== "auto" && on && (
+          {showLevels && (
             <div className="px-3.5 py-3 flex flex-col gap-2">
               <span className="text-[13px] font-semibold text-fg">How hard to think</span>
               <div role="radiogroup" aria-label="How hard to think" className="flex gap-1 rounded-xl bg-sunken p-1">

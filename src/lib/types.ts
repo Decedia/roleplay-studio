@@ -143,7 +143,7 @@ export interface GeneratorConversation {
 }
 
 // LLM Provider types
-export type LLMProviderType = "google-ai-studio" | "google-vertex" | "nvidia-nim" | "groq" | "open-router" | "kobold-horde" | "ollama" | "cohere" | "custom-openai" | "stepfun";
+export type LLMProviderType = "google-ai-studio" | "google-vertex" | "nvidia-nim" | "groq" | "open-router" | "kobold-horde" | "ollama" | "cohere" | "custom-openai" | "stepfun" | "zai" | "cloudflare";
 
 export interface LLMProvider {
   id: LLMProviderType;
@@ -164,6 +164,9 @@ export interface LLMModel {
   supportsThinking?: boolean;
 }
 
+/** Z.AI keys work only on the site they were made on: z.ai (international) or bigmodel.cn (China). */
+export type ZaiRegion = "intl" | "cn";
+
 // Vertex AI mode type
 export type VertexMode = "express" | "full";
 
@@ -183,6 +186,8 @@ export interface ProviderProfile {
     accessToken?: string; // For Vertex AI
     selectedModel?: string;
     baseUrl?: string; // For Ollama and other custom endpoints
+    accountId?: string; // For Cloudflare Workers AI
+    zaiRegion?: ZaiRegion; // For Z.AI: which of its two sites the key is from
     lastUsedPreset?: string; // For remembering the last used preset
     createdAt: number;
 }
@@ -254,6 +259,8 @@ export interface FetchedModel {
    supportsThinking?: boolean;
    workerCount?: number;
    performance?: number;
+   /** Free to use, for services whose free models don't say "free" in their ID. */
+   free?: boolean;
  }
 
 // Provider chat response interface
