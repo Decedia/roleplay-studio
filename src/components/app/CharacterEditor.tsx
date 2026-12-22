@@ -5,6 +5,8 @@ import type { Character, CharacterBookEntry } from "@/lib/types";
 import { exportToSillyTavern } from "@/lib/character-import";
 import { ScriptText } from "@/components/chat/components/ScriptText";
 import { Avatar } from "./Avatar";
+import { PortraitSheet, type PortraitTools } from "./PortraitSheet";
+import { toAvatar } from "@/lib/image-gen";
 
 type Tab = "basics" | "voice" | "openings" | "lorebook" | "advanced";
 const TABS: { id: Tab; label: string }[] = [
@@ -23,8 +25,8 @@ interface CharacterEditorProps {
   onSave: (character: Character) => void;
   onBack: () => void;
   onPlay: (character: Character) => void;
-  /** Makes a portrait from the description; resolves to a data URL. Absent when the provider cannot. */
-  generateImage?: (name: string, description: string) => Promise<string>;
+  /** Portrait drawing (Settings › Images). */
+  portrait?: PortraitTools;
 }
 
 const field = "w-full rounded-xl border border-line-strong bg-raised px-3.5 py-3 text-[15px] leading-relaxed text-fg placeholder-fg-muted focus:outline-none focus:border-you";
@@ -64,13 +66,13 @@ function sampleLine(mesExample: string, name: string): string {
 
 const TRASH = <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
 
-export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, generateImage }: CharacterEditorProps) {
+export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, portrait }: CharacterEditorProps) {
   const [draft, setDraft] = useState<Character>(initial);
   const [tab, setTab] = useState<Tab>("basics");
   const [tagText, setTagText] = useState((initial.tags ?? []).join(", "));
-  const [savedAt, setSavedAt] = useState<number | null>(isSaved ? Date.now() : null);
+  const [savedAt, setSavedAt] = useState<number | null>(() => (isSaved ? Date.now() : null));
   const [dirty, setDirty] = useState(false);
-  const [imageBusy, setImageBusy] = useState(false);
+  const [showPortrait, setShowPortrait] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const onSaveRef = useRef(onSave);
@@ -103,24 +105,26 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, gene
   const updateEntry = (index: number, patch: Partial<CharacterBookEntry>) =>
     setEntries(entries.map((e, i) => (i === index ? { ...e, ...patch } : e)));
 
+  // Uploads are shrunk like drawn portraits: full-size photos fill browser storage.
   const pickImage = (file: File | undefined) => {
     if (!file) return;
+    setImageError(null);
     const reader = new FileReader();
-    reader.onload = () => update({ avatar: reader.result as string });
+    reader.onload = () => {
+      toAvatar(reader.result as string)
+        .then((avatar) => update({ avatar }))
+        .catch((e) => setImageError(e instanceof Error ? e.message : String(e)));
+    };
     reader.readAsDataURL(file);
   };
 
-  const makeImage = async () => {
-    if (!generateImage) return;
-    setImageBusy(true);
-    setImageError(null);
-    try {
-      update({ avatar: await generateImage(draft.name, draft.description) });
-    } catch (e) {
-      setImageError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setImageBusy(false);
-    }
+  // Settings › Images replaces this screen; save first so nothing typed is lost.
+  const portraitTools: PortraitTools | undefined = portrait && {
+    ...portrait,
+    openSettings: () => {
+      if (canSave) onSave({ ...draft, name: draft.name.trim() });
+      portrait.openSettings();
+    },
   };
 
   const exportCard = () => {
@@ -187,13 +191,22 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, gene
             <div className="flex flex-wrap gap-2 -mt-2">
               <button onClick={() => fileRef.current?.click()} className="btn-quiet">{draft.avatar ? "Change picture" : "Add picture"}</button>
               {draft.avatar && <button onClick={() => update({ avatar: undefined })} className="btn-quiet">Remove</button>}
-              {generateImage && (
-                <button onClick={makeImage} disabled={imageBusy || !draft.description.trim()} className="btn-quiet" title={draft.description.trim() ? "Make a portrait from the description" : "Write a description first"}>
-                  {imageBusy ? "Drawing…" : "Draw from description"}
+              {portraitTools && (
+                <button onClick={() => setShowPortrait(true)} disabled={!draft.description.trim()} className="btn-quiet" title={draft.description.trim() ? "Draw a portrait from the description" : "Write a description first"}>
+                  Draw portrait
                 </button>
               )}
             </div>
             {imageError && <p className="m-0 -mt-2 text-[13px] text-pen">{imageError}</p>}
+            {showPortrait && portraitTools && (
+              <PortraitSheet
+                name={draft.name}
+                description={draft.description}
+                tools={portraitTools}
+                onUse={(avatar) => update({ avatar })}
+                onClose={() => setShowPortrait(false)}
+              />
+            )}
             <Field label="Description" hint="Looks, personality, background">
               <Area value={draft.description} onChange={(v) => update({ description: v })} rows={6} placeholder="Who they are and how they act. {{char}} is their name, {{user}} is you." />
             </Field>

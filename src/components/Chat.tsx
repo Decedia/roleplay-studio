@@ -37,6 +37,9 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 // Import from modular chat structure
 import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
 import { explainReplyError } from "@/lib/reply-error";
+import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, SERVICE_NAMES as IMAGE_SERVICE_NAMES, cleanLooks, drawPortraits, loadImageSettings, looksRequest, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
+import type { PortraitTools } from "@/components/app/PortraitSheet";
+import { ImagesPage } from "@/components/app/settings/ImagesPage";
 import { ModelSheet } from "@/components/app/ModelSheet";
 import { clearRestorePoints, listSettingsPoints, listStoryVersions, readStoredJson, restoreSettingsPoint, saveSettingsPoint, saveStoryVersion, STORY_EVERY_MS, type SettingsPoint, type StoryVersion } from "@/lib/restore-points";
 import { pointTime, StoryVersionsSheet } from "@/components/app/settings/RestorePoints";
@@ -475,7 +478,7 @@ const DAMAGED_NAMES: Record<string, string> = {
 /** "1 line", "4 lines". */
 const lineCountText = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
-type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools";
+type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools" | "images";
 
 type ViewType = "home" | "cast" | "character" | "newscene" | "settings" | "personas" | "chat" | "generator";
 
@@ -516,12 +519,6 @@ const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
 const estimateTokens = (text: string): number => {
   if (!text) return 0;
   return Math.ceil(text.length / 4);
-};
-
-// Check if a provider supports image generation
-// Puter.js and Google AI Studio/Vertex AI support image generation, NVIDIA NIM does not
-const providerSupportsImageGeneration = (provider: LLMProviderType): boolean => {
-  return ["google-ai-studio", "google-vertex"].includes(provider);
 };
 
 // Splits a generator reply into its text and the character card code block.
@@ -1360,6 +1357,7 @@ export default function Chat() {
 
   // Auto-export state
   const [autoExport, setAutoExport] = useState<AutoExportSettings>(DEFAULT_AUTO_EXPORT);
+  const [imageSettings, setImageSettings] = useState<ImageSettings>(DEFAULT_IMAGE_SETTINGS);
   
   const [appliedCharacters, setAppliedCharacters] = useState<Set<string>>(new Set());
   
@@ -1485,6 +1483,8 @@ export default function Chat() {
       }
     }
     
+    setImageSettings(loadImageSettings());
+
     // Load auto-export settings
     const storedAutoExport = localStorage.getItem(AUTO_EXPORT_KEY);
     if (storedAutoExport) {
@@ -1823,6 +1823,11 @@ export default function Chat() {
       handleConnectProviderRef.current?.(activeProvider);
     }
   }, [providerConfigs, activeProvider]);
+
+  useEffect(() => {
+    if (!storageLoaded) return;
+    safeLocalStorageSetItem(IMAGE_SETTINGS_KEY, JSON.stringify(imageSettings));
+  }, [imageSettings, storageLoaded]);
 
   // Save auto-export settings to localStorage
   useEffect(() => {
@@ -2248,43 +2253,60 @@ if (modelsResult.models.length > 0) {
   };
 
 
-  /**
-   * Draws a portrait with Gemini through the Google AI Studio API. Uses the
-   * selected model, so it only works when that model can return images.
-   * Resolves to a data URL; throws a readable error.
-   */
-  const generateCharacterImage = async (name: string, description: string): Promise<string> => {
-    const profile = getActiveProfile(activeProvider);
-    // Vertex profiles can hold an AI Studio key for this API; AI Studio profiles use their own key.
-    const apiKey = activeProvider === "google-ai-studio" ? profile?.apiKey : activeProvider === "google-vertex" ? providerConfigs["google-vertex"].aiStudioApiKey : undefined;
-    if (!apiKey) {
-      throw new Error("Drawing needs a Google AI Studio key. Add one under Settings > Connection.");
-    }
-    const modelId = globalSettings.modelId || profile?.selectedModel || "";
-    if (!modelId) throw new Error("Pick a model under Settings > Connection first.");
+  /** Keys the image services use, from the services saved in Connection. */
+  const imageKeys = (): DrawKeys => {
+    const horde = getActiveProfile("kobold-horde");
+    const cloudflare = getActiveProfile("cloudflare");
+    return {
+      hordeKey: horde?.apiKey || undefined,
+      cloudflareToken: cloudflare?.apiKey || undefined,
+      cloudflareAccountId: cloudflare?.accountId?.trim() || undefined,
+      googleKey: getActiveProfile("google-ai-studio")?.apiKey || providerConfigs["google-vertex"].aiStudioApiKey || undefined,
+    };
+  };
 
-    const imageInstructions = globalInstructions.imageGenerationInstructions || DEFAULT_IMAGE_GENERATION_INSTRUCTIONS;
-    const userPrompt = `Generate a portrait image of a character with the following description:\n\n${description.trim()}\n\nCharacter name: ${name.trim() || "Unnamed"}`;
+  /** Portrait drawing for the character editor. Looks are written by the chat model in use. */
+  const portraitTools: PortraitTools = {
+    settings: imageSettings,
+    setStyle: (style) => setImageSettings((prev) => ({ ...prev, style })),
+    writeLooks: imageSettings.writeLooks && globalSettings.modelId
+      ? async (name, description, signal) => {
+          const currentConfig = providerConfigs[activeProvider];
+          const activeProfile = currentConfig.profiles.find(p => p.id === currentConfig.activeProfileId);
+          const config: ProviderConfig = {
+            ...currentConfig,
+            apiKey: activeProfile?.apiKey || "",
+            projectId: activeProfile?.projectId || "",
+            serviceAccountJson: activeProfile?.serviceAccountJson,
+            vertexMode: activeProfile?.vertexMode,
+            vertexLocation: activeProfile?.vertexLocation,
+            selectedModel: globalSettings.modelId || activeProfile?.selectedModel,
+          };
+          const request = looksRequest(name, description);
+          const controller = new AbortController();
+          signal.addEventListener("abort", () => controller.abort(), { once: true });
+          const response = await sendChatMessage(
+            [{ role: "system", content: request.system }, { role: "user", content: request.user }],
+            config,
+            { temperature: 0.7, maxTokens: 1024, topP: 1, topK: 40, enableThinking: false, abortController: controller }
+          );
+          if (response.error) throw new Error(extractErrorMessage(response.error));
+          const looks = cleanLooks(response.content || "");
+          if (!looks) throw new Error("the model sent an empty reply");
+          return looks;
+        }
+      : undefined,
+    draw: (style, looks, signal, onStatus) => drawPortraits({ settings: imageSettings, style, looks, keys: imageKeys(), signal, onStatus }),
+    openSettings: () => openSettings("images"),
+  };
 
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        systemInstruction: { parts: [{ text: imageInstructions }] },
-        generationConfig: { temperature: 0.9, responseModalities: ["TEXT", "IMAGE"] },
-      }),
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error(extractErrorMessage(data?.error ?? `HTTP ${response.status}`));
-    }
-    const parts: Array<{ inlineData?: { data?: string; mimeType?: string } }> = data?.candidates?.[0]?.content?.parts ?? [];
-    const image = parts.find((part) => part.inlineData?.data)?.inlineData;
-    if (!image?.data) {
-      throw new Error(`${modelId} sent no picture. Pick a Gemini model that can make images, then try again.`);
-    }
-    return `data:${image.mimeType || "image/png"};base64,${image.data}`;
+  /** What Settings › Images should point out as missing for each service. */
+  const imageServiceMissing = (): Partial<Record<ImageService, string>> => {
+    const keys = imageKeys();
+    return {
+      cloudflare: !keys.cloudflareToken || !keys.cloudflareAccountId ? "Add your Cloudflare account ID and token under Connection first." : undefined,
+      google: !keys.googleKey ? "Add a Google AI Studio key under Connection first." : undefined,
+    };
   };
 
   const deleteCharacter = (id: string) => {
@@ -3367,6 +3389,7 @@ if (modelsResult.models.length > 0) {
       rows: [
         { label: "Connection", value: providerName, onClick: () => openSettings("connection"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" /> },
         { label: "Writing and length", value: replyLengthLabel(globalSettings), onClick: () => openSettings("writing"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /> },
+        { label: "Images", value: IMAGE_SERVICE_NAMES[imageSettings.service], onClick: () => openSettings("images"), icon: <><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path strokeLinecap="round" strokeLinejoin="round" d="m20 16-5-5-9 8" /></> },
       ],
     },
     {
@@ -3649,14 +3672,6 @@ if (modelsResult.models.length > 0) {
                   fallback: DEFAULT_CONTINUE_INSTRUCTION,
                   onChange: (v) => setGlobalInstructions(prev => ({ ...prev, continueInstruction: v || DEFAULT_CONTINUE_INSTRUCTION })),
                 },
-                {
-                  id: "portrait",
-                  title: "Portrait drawing",
-                  hint: "Style for pictures drawn from a description",
-                  value: globalInstructions.imageGenerationInstructions ?? "",
-                  fallback: DEFAULT_IMAGE_GENERATION_INSTRUCTIONS,
-                  onChange: (v) => setGlobalInstructions(prev => ({ ...prev, imageGenerationInstructions: v || DEFAULT_IMAGE_GENERATION_INSTRUCTIONS })),
-                },
               ]}
             />
           )}
@@ -3698,6 +3713,14 @@ if (modelsResult.models.length > 0) {
               onRestoreStory={(c) => void restoreStory(c)}
             />
           )}
+          {view === "settings" && settingsPage === "images" && (
+            <ImagesPage
+              settings={imageSettings}
+              onChange={(patch) => setImageSettings((prev) => ({ ...prev, ...patch }))}
+              onBack={closeSettingsPage}
+              missing={imageServiceMissing()}
+            />
+          )}
           {view === "settings" && settingsPage === "tools" && (
             <ToolsPage
               onBack={closeSettingsPage}
@@ -3712,7 +3735,8 @@ if (modelsResult.models.length > 0) {
           {view === "character" && editorTarget && (
             <CharacterEditor
               key={editorTarget.character.id}
-              initial={editorTarget.character}
+              // Back from a settings page, the editor reopens with what was saved meanwhile.
+              initial={characters.find(c => c.id === editorTarget.character.id) ?? editorTarget.character}
               isSaved={editorTarget.isSaved}
               onSave={saveCharacter}
               onBack={() => setView(editorTarget.returnTo)}
@@ -3720,7 +3744,7 @@ if (modelsResult.models.length > 0) {
                 saveCharacter(character);
                 openNewScene({ characterId: character.id });
               }}
-              generateImage={providerSupportsImageGeneration(activeProvider) ? generateCharacterImage : undefined}
+              portrait={portraitTools}
             />
           )}
 
