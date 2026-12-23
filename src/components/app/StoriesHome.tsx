@@ -5,6 +5,7 @@ import type { Character, Conversation, Persona } from "@/lib/types";
 import { ScriptText } from "@/components/chat/components/ScriptText";
 import { Avatar } from "./Avatar";
 import { Sheet, SheetRow } from "./Sheet";
+import { ActivityBell } from "./Activity";
 
 export interface StoryRow {
   conversation: Conversation;
@@ -29,6 +30,8 @@ interface StoriesHomeProps {
   formatTime: (ts: number) => string;
   /** Model chip shown in the phone header. */
   modelChip: ReactNode;
+  /** Per story: a reply is being written, or a new one is waiting. */
+  marks?: Record<string, "running" | "new">;
 }
 
 /** A story's name: the title the player gave it, else the character's name. */
@@ -38,7 +41,7 @@ export function storyTitle(row: Pick<StoryRow, "conversation" | "character">): s
 
 const SEARCH_ICON = <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="m20 20-3.5-3.5" /></svg>;
 
-export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRename, onDelete, fillNames, stripThinking, formatTime, modelChip }: StoriesHomeProps) {
+export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRename, onDelete, fillNames, stripThinking, formatTime, modelChip, marks = {} }: StoriesHomeProps) {
   const [menuFor, setMenuFor] = useState<StoryRow | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
@@ -74,6 +77,7 @@ export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRena
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.9} viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="m20 20-3.5-3.5" /></svg>
         </button>
+        <ActivityBell />
       </header>
       {showSearch && (
         <label className="lg:hidden flex items-center gap-2 h-12 px-3.5 rounded-xl border border-line-strong bg-raised text-fg-muted">
@@ -142,6 +146,18 @@ export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRena
                         <span className="block font-mono text-[11px] text-fg-muted truncate mt-0.5">Branch of {row.conversation.branchOf.title}</span>
                       )}
                       <span className="block text-[13.5px] text-fg-muted truncate mt-0.5 lg:mt-2">{row.preview || "No lines yet"}</span>
+                      {marks[row.conversation.id] === "running" && (
+                        <span className="flex items-center gap-1.5 mt-1 text-[12px] font-semibold text-pen">
+                          <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full bg-pen animate-pulse motion-reduce:animate-none" />
+                          Writing a reply…
+                        </span>
+                      )}
+                      {marks[row.conversation.id] === "new" && (
+                        <span className="flex items-center gap-1.5 mt-1 text-[12px] font-semibold text-ok">
+                          <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full bg-ok" />
+                          New reply
+                        </span>
+                      )}
                     </span>
                     <span className="lg:hidden font-mono text-[11px] text-fg-muted flex-shrink-0">{formatTime(row.conversation.updatedAt)}</span>
                   </button>

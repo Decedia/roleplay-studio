@@ -39,6 +39,9 @@ import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
 import { explainReplyError } from "@/lib/reply-error";
 import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, cleanLooks, drawPortraits, loadImageSettings, looksRequest, testImageService, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
 import type { PortraitTools } from "@/components/app/PortraitStudio";
+import { ActivityBell, ActivityNav, ActivityToast } from "@/components/app/Activity";
+import { dropActivity, failActivity, getActivity, finishActivity, markActivitySeen, sameTarget, startActivity, updateActivity, useActivity, type ActivityTarget } from "@/lib/activity";
+import { resumePortraitJobs } from "@/lib/portrait-jobs";
 import { ModelSheet } from "@/components/app/ModelSheet";
 import { clearRestorePoints, listSettingsPoints, listStoryVersions, readStoredJson, restoreSettingsPoint, saveSettingsPoint, saveStoryVersion, STORY_EVERY_MS, type SettingsPoint, type StoryVersion } from "@/lib/restore-points";
 import { pointTime, StoryVersionsSheet } from "@/components/app/settings/RestorePoints";
@@ -873,7 +876,7 @@ export default function Chat() {
   // Ref to store last session for continue functionality
   
   // Character being edited on the full-page editor, and the screen to return to.
-  const [editorTarget, setEditorTarget] = useState<{ character: Character; isSaved: boolean; returnTo: ViewType } | null>(null);
+  const [editorTarget, setEditorTarget] = useState<{ character: Character; isSaved: boolean; returnTo: ViewType; openPortrait?: boolean; nonce?: number } | null>(null);
   const [characterSortOrder, setCharacterSortOrder] = useState<'added' | 'lastChat' | 'name'>('added');
   // Open settings page (null = the Settings list) and the screen it was opened from.
   const [settingsPage, setSettingsPage] = useState<SettingsPageId | null>(null);
@@ -956,6 +959,10 @@ export default function Chat() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  // Which chat the running reply belongs to; it keeps going while you're elsewhere.
+  const [replyConversationId, setReplyConversationId] = useState<string | null>(null);
+  // Which Maker idea the running answer belongs to.
+  const [generatorSessionId, setGeneratorSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isErrorVisible, setIsErrorVisible] = useState(false);
@@ -1111,12 +1118,39 @@ export default function Chat() {
     }, true);
   };
 
+  /** Puts a Maker answer in the Activity list; it keeps going while you're elsewhere. */
+  const startMakerJob = (session: GeneratorConversation) => {
+    const target: ActivityTarget = { view: "maker", sessionId: session.id };
+    const id = startActivity(
+      { kind: "maker", title: `Maker: ${session.name?.trim() || "New idea"}`, detail: "The Maker is writing…", target },
+      () => {
+        generatorAbortControllerRef.current?.abort();
+        setIsGeneratorLoading(false);
+        setGeneratorStreamingContent("");
+      }
+    );
+    setGeneratorSessionId(session.id);
+    return {
+      done: (content: string) => {
+        const preview = content.replace(/```[\s\S]*?```/g, " [card] ").replace(/\s+/g, " ").trim();
+        finishActivity(id, preview.length > 90 ? `${preview.slice(0, 90)}…` : preview, { seen: isLookingAtRef.current(target) });
+      },
+      fail: (message: string) => failActivity(id, message, { seen: isLookingAtRef.current(target) }),
+      end: () => {
+        if (getActivity().some((a) => a.id === id && a.state === "running")) dropActivity(id);
+        setGeneratorSessionId((current) => (current === session.id ? null : current));
+      },
+    };
+  };
+
   // `edited` passes the messages right after an edit, before React has
   // applied the edit to currentGeneratorSession.
   const handleGeneratorRetryFromIndex = async (userMessageIndex: number, edited?: GeneratorConversation["messages"]) => {
     if (!currentGeneratorSession || isGeneratorLoading) return;
     const messages = edited ?? currentGeneratorSession.messages;
     const retryMessages = messages.slice(0, userMessageIndex + 1);
+    const sessionId = currentGeneratorSession.id;
+    const job = startMakerJob(currentGeneratorSession);
     setIsGeneratorLoading(true);
     setGeneratorStreamingContent("");
     generatorAbortControllerRef.current = new AbortController();
@@ -1157,7 +1191,10 @@ export default function Chat() {
         },
         (chunk) => {
           if (chunk.error) {
-            if (!wasStopped()) setError(extractErrorMessage(chunk.error));
+            if (!wasStopped()) {
+              setError(extractErrorMessage(chunk.error));
+              job.fail(extractErrorMessage(chunk.error));
+            }
             setIsGeneratorLoading(false);
             return;
           }
@@ -1166,15 +1203,20 @@ export default function Chat() {
           }
           if (chunk.done) {
             if (!chunk.content?.trim()) {
-              if (!wasStopped()) setError(EMPTY_REPLY_ERROR);
+              if (!wasStopped()) {
+                setError(EMPTY_REPLY_ERROR);
+                job.fail(EMPTY_REPLY_ERROR);
+              }
               setGeneratorStreamingContent("");
               setIsGeneratorLoading(false);
               return;
             }
             const formattedContent = formatResponse(chunk.content || "");
             const finalMessages = [...retryMessages, { role: "assistant" as const, content: formattedContent }];
-            setCurrentGeneratorSession(prev => prev ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : null);
-            setGeneratorSessions(prev => prev.map(s => s.id === currentGeneratorSession.id ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
+            // Saved to the idea it was asked in, even if another one is open now.
+            setCurrentGeneratorSession(prev => prev && prev.id === sessionId ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : prev);
+            setGeneratorSessions(prev => prev.map(s => s.id === sessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
+            job.done(formattedContent);
             setGeneratorStreamingContent("");
             setIsGeneratorLoading(false);
           }
@@ -1182,11 +1224,15 @@ export default function Chat() {
       );
     } catch (err) {
       console.error("Generator retry error:", err);
-      if (!wasStopped()) setError(extractErrorMessage(err));
+      if (!wasStopped()) {
+        setError(extractErrorMessage(err));
+        job.fail(extractErrorMessage(err));
+      }
       setIsGeneratorLoading(false);
       setGeneratorStreamingContent("");
     } finally {
       generatorAbortControllerRef.current = null;
+      job.end();
     }
   };
 
@@ -1782,6 +1828,7 @@ export default function Chat() {
     loadProviderConfigs();
     // Runs after the other load effects, in the same commit as their data.
     setStorageLoaded(true);
+    resumePortraitJobs();
   }, []);
   
   // Save provider configs to localStorage
@@ -2321,7 +2368,7 @@ if (modelsResult.models.length > 0) {
           return looks;
         }
       : undefined,
-    draw: (style, looks, signal, onStatus) => drawPortraits({ settings: imageSettings, style, looks, keys: imageKeys(), signal, onStatus }),
+    draw: (style, looks, signal, onStatus, onJobId) => drawPortraits({ settings: imageSettings, style, looks, keys: imageKeys(), signal, onStatus, onJobId }),
   };
 
   const deleteCharacter = (id: string) => {
@@ -2502,6 +2549,29 @@ if (modelsResult.models.length > 0) {
    * or waits for the reply, and calls `save` with the finished reply. Errors,
    * empty replies and Stop are handled here, so every button behaves the same.
    */
+  const dropActivityIfRunning = (id: string) => {
+    if (getActivity().some((a) => a.id === id && a.state === "running")) dropActivity(id);
+  };
+
+  /** Is the user on the page this work belongs to right now? Read when work finishes. */
+  const isLookingAt = (target: ActivityTarget) =>
+    target.view === "chat" ? view === "chat" && currentConversation?.id === target.conversationId
+    : target.view === "maker" ? view === "generator" && currentGeneratorSession?.id === target.sessionId
+    : view === "character" && editorTarget?.character.id === target.characterId;
+  const isLookingAtRef = useRef(isLookingAt);
+  useEffect(() => {
+    isLookingAtRef.current = isLookingAt;
+  });
+
+  const activity = useActivity();
+  // Opening a story or Maker idea counts as seeing what finished there.
+  const openChatId = view === "chat" ? currentConversation?.id : undefined;
+  const openMakerId = view === "generator" ? currentGeneratorSession?.id : undefined;
+  useEffect(() => {
+    if (openChatId) markActivitySeen((a) => sameTarget(a.target, { view: "chat", conversationId: openChatId }));
+    if (openMakerId) markActivitySeen((a) => sameTarget(a.target, { view: "maker", sessionId: openMakerId }));
+  }, [openChatId, openMakerId, activity]);
+
   const requestReply = async (
     history: Message[],
     save: (reply: AiReply) => void,
@@ -2511,9 +2581,25 @@ if (modelsResult.models.length > 0) {
     setError(null);
     setReplyError(null);
     const conversationId = currentConversation.id;
+    const target: ActivityTarget = { view: "chat", conversationId };
+    const storyName = currentConversation.title?.trim() || selectedCharacter.name;
+    const activityId = startActivity(
+      { kind: "reply", title: `Reply in ${storyName}`, detail: `${selectedCharacter.name} is writing…`, target },
+      () => {
+        abortControllerRef.current?.abort();
+        setIsLoading(false);
+        setIsSending(false);
+        setStreamingContent("");
+        setStreamingThinking("");
+      }
+    );
+    let wordsShown = 0;
     const fail = (raw: string) => {
-      if (!wasStopped()) setReplyError({ conversationId, raw });
+      if (wasStopped()) return;
+      setReplyError({ conversationId, raw });
+      failActivity(activityId, explainReplyError(raw).short, { seen: isLookingAtRef.current(target) });
     };
+    setReplyConversationId(conversationId);
     setIsLoading(true);
     setStreamingContent("");
     setStreamingThinking("");
@@ -2529,6 +2615,8 @@ if (modelsResult.models.length > 0) {
         return;
       }
       const thoughtSig = getThoughtSignature(globalSettings.modelId, activeProvider);
+      const preview = removeThinkTags(replaceMacros(content, selectedPersona.name, selectedCharacter.name)).replace(/\s+/g, " ").trim();
+      finishActivity(activityId, preview.length > 90 ? `${preview.slice(0, 90)}…` : preview, { seen: isLookingAtRef.current(target) });
       save({
         text: formatResponse(content),
         thinking: thinking || undefined,
@@ -2608,7 +2696,14 @@ if (modelsResult.models.length > 0) {
             fail(extractErrorMessage(chunk.error));
             return;
           }
-          if (chunk.content !== undefined) setStreamingContent(chunk.content);
+          if (chunk.content !== undefined) {
+            setStreamingContent(chunk.content);
+            const words = chunk.content.split(/\s+/).filter(Boolean).length;
+            if (words - wordsShown >= 20) {
+              wordsShown = words;
+              updateActivity(activityId, { detail: `${selectedCharacter.name} is writing · ${words} words so far` });
+            }
+          }
           if (chunk.thinking !== undefined) setStreamingThinking(chunk.thinking);
           if (chunk.status !== undefined) setStreamStatus(chunk.status);
           if (chunk.done) finish(chunk.content, chunk.thinking);
@@ -2625,8 +2720,11 @@ if (modelsResult.models.length > 0) {
       console.error("Chat request error:", err);
       fail(extractErrorMessage(err));
     } finally {
+      // Stopped, or ended without a reply or an error: it leaves the list.
+      dropActivityIfRunning(activityId);
       setIsLoading(false);
       setIsSending(false);
+      setReplyConversationId(null);
       abortControllerRef.current = null;
       playNotificationSound();
       inputRef.current?.focus();
@@ -2763,6 +2861,13 @@ if (modelsResult.models.length > 0) {
 
     setIsSummarizing(true);
     setError(null);
+    const summaryTarget: ActivityTarget = { view: "chat", conversationId: currentConversation.id };
+    const summaryJob = startActivity({
+      kind: "summary",
+      title: `Memory for ${currentConversation.title?.trim() || selectedCharacter?.name || "a story"}`,
+      detail: `Summing up ${messagesToSummarize.length} messages…`,
+      target: summaryTarget,
+    });
 
     try {
       // Determine which provider to use for summarization
@@ -2818,6 +2923,7 @@ if (modelsResult.models.length > 0) {
       if (result.error) {
         console.error("Summarization error:", result.error);
         setError(`Summarization failed: ${extractErrorMessage(result.error)}`);
+        failActivity(summaryJob, extractErrorMessage(result.error), { seen: isLookingAtRef.current(summaryTarget) });
         return;
       }
 
@@ -2828,13 +2934,19 @@ if (modelsResult.models.length > 0) {
       const patch = { summaryMemory: result.summary, lastSummarizedIndex: newIdx, updatedAt: Date.now() };
       setCurrentConversation((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
       setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+      // A summary needs no attention: it's listed, but never counted as new.
+      finishActivity(summaryJob, "Story memory updated", { seen: true });
     } catch (err) {
       console.error("Summarization error:", err);
-      if (!wasStopped()) setError(extractErrorMessage(err));
+      if (!wasStopped()) {
+        setError(extractErrorMessage(err));
+        failActivity(summaryJob, extractErrorMessage(err), { seen: isLookingAtRef.current(summaryTarget) });
+      }
     } finally {
+      dropActivityIfRunning(summaryJob);
       setIsSummarizing(false);
     }
-  }, [currentConversation, isSummarizing, isLoading, globalSettings.summarization, globalSettings.modelId, providerConfigs, activeProvider]);
+  }, [currentConversation, isSummarizing, isLoading, globalSettings.summarization, globalSettings.modelId, providerConfigs, activeProvider, selectedCharacter?.name]);
 
   const checkAndAutoSummarize = useCallback(() => {
     if (!currentConversation || isSummarizing || isLoading) return;
@@ -3477,7 +3589,45 @@ if (modelsResult.models.length > 0) {
     return systemTokens + messageTokens;
   }, [view, currentGeneratorSession, globalInstructions]);
 
+  const replyHere = isLoading && replyConversationId === currentConversation?.id;
+
+  // Story list marks: a reply being written, or one you haven't seen.
+  const storyMarks: Record<string, "running" | "new"> = {};
+  for (const a of activity) {
+    if (a.kind !== "reply" || a.target.view !== "chat") continue;
+    if (a.state === "running") storyMarks[a.target.conversationId] = "running";
+    else if (a.state === "done" && !a.seen && !storyMarks[a.target.conversationId]) storyMarks[a.target.conversationId] = "new";
+  }
+  // The Maker answer being written shows only in the idea it belongs to.
+  const makerStream = generatorSessionId && generatorSessionId === currentGeneratorSession?.id ? generatorStreamingContent : "";
+
+  /** Opens the page an Activity item belongs to. */
+  const openActivityTarget = (target: ActivityTarget) => {
+    if (target.view === "chat") {
+      const conversation = conversations.find((c) => c.id === target.conversationId);
+      if (conversation) openChat(conversation);
+      else addToast("That story was deleted.", "error");
+    } else if (target.view === "portrait") {
+      const character = characters.find((c) => c.id === target.characterId);
+      if (!character) {
+        addToast("That character was deleted.", "error");
+        return;
+      }
+      setEditorTarget({ character, isSaved: true, returnTo: view === "character" ? "cast" : view, openPortrait: true, nonce: Date.now() });
+      setView("character");
+    } else {
+      const session = generatorSessions.find((x) => x.id === target.sessionId);
+      if (!session) {
+        addToast("That Maker idea was deleted.", "error");
+        return;
+      }
+      setCurrentGeneratorSession(session);
+      setView("generator");
+    }
+  };
+
   return (
+    <ActivityNav.Provider value={openActivityTarget}>
     <div className="flex flex-col h-screen bg-page">
       <TopBar
         active={mainTab}
@@ -3610,6 +3760,7 @@ if (modelsResult.models.length > 0) {
               stripThinking={removeThinkTags}
               formatTime={formatChatTime}
               modelChip={<ModelChip label={modelShort || providerName} connected={isConnected} onClick={() => setShowModelSheet(true)} />}
+              marks={storyMarks}
             />
           )}
 
@@ -3740,7 +3891,7 @@ if (modelsResult.models.length > 0) {
 
           {view === "character" && editorTarget && (
             <CharacterEditor
-              key={editorTarget.character.id}
+              key={`${editorTarget.character.id}-${editorTarget.nonce ?? 0}`}
               // Back from a settings page, the editor reopens with what was saved meanwhile.
               initial={characters.find(c => c.id === editorTarget.character.id) ?? editorTarget.character}
               isSaved={editorTarget.isSaved}
@@ -3751,6 +3902,7 @@ if (modelsResult.models.length > 0) {
                 openNewScene({ characterId: character.id });
               }}
               portrait={portraitTools}
+              openPortrait={editorTarget.openPortrait}
             />
           )}
 
@@ -3802,7 +3954,7 @@ if (modelsResult.models.length > 0) {
               ) : (
                 <div className="mx-auto max-w-[680px]">
                    <div className="pb-40">
-                     {currentGeneratorSession.messages.length === 0 && !generatorStreamingContent ? (
+                     {currentGeneratorSession.messages.length === 0 && !makerStream ? (
                       <div className="py-10 flex flex-col gap-2">
                         <div className="label-mono text-pen">Maker</div>
                         <p className="m-0 font-story text-[19px] leading-relaxed text-fg">Who do you want to make? A line is enough: a job, a mood, a secret. I&apos;ll ask a few questions, and write the card when you say &ldquo;generate&rdquo;.</p>
@@ -3933,19 +4085,19 @@ if (modelsResult.models.length > 0) {
                                 </div>
                               );
                             })}
-                         {generatorStreamingContent && (
+                         {makerStream && (
                            <div className="flex flex-col" aria-live="polite">
                              <div className="label-mono text-pen mb-1">Maker</div>
                              <div className="w-full font-story text-[17px] leading-relaxed text-fg">
-                               {generatorStreamingContent.includes("```") ? (
+                               {makerStream.includes("```") ? (
                                  <>
-                                   {generatorStreamingContent.slice(0, generatorStreamingContent.indexOf("```")).trim() && (
-                                     <FormattedText content={generatorStreamingContent.slice(0, generatorStreamingContent.indexOf("```")).trim()} />
+                                   {makerStream.slice(0, makerStream.indexOf("```")).trim() && (
+                                     <FormattedText content={makerStream.slice(0, makerStream.indexOf("```")).trim()} />
                                    )}
                                    <p className="mt-2 text-sm text-fg-muted animate-pulse">Writing the character card…</p>
                                  </>
                                ) : (
-                                 <FormattedText content={generatorStreamingContent} />
+                                 <FormattedText content={makerStream} />
                                )}
                               </div>
                             </div>
@@ -3992,6 +4144,8 @@ if (modelsResult.models.length > 0) {
                          setGeneratorStreamingContent("");
                          setIsGeneratorLoading(true);
                          generatorAbortControllerRef.current = new AbortController();
+                         const sessionId = currentGeneratorSession.id;
+                         const job = startMakerJob({ ...currentGeneratorSession, name });
                        
                        try {
                          // Get provider config
@@ -4042,7 +4196,10 @@ if (modelsResult.models.length > 0) {
                            },
                            (chunk) => {
                              if (chunk.error) {
-                               if (!wasStopped()) setError(extractErrorMessage(chunk.error));
+                               if (!wasStopped()) {
+                                 setError(extractErrorMessage(chunk.error));
+                                 job.fail(extractErrorMessage(chunk.error));
+                               }
                                setIsGeneratorLoading(false);
                                return;
                              }
@@ -4053,14 +4210,19 @@ if (modelsResult.models.length > 0) {
                              
                               if (chunk.done) {
                                 if (!chunk.content?.trim()) {
-                                  if (!wasStopped()) setError(EMPTY_REPLY_ERROR);
+                                  if (!wasStopped()) {
+                                    setError(EMPTY_REPLY_ERROR);
+                                    job.fail(EMPTY_REPLY_ERROR);
+                                  }
                                   setGeneratorStreamingContent("");
                                   setIsGeneratorLoading(false);
                                   return;
                                 }
                                 const finalMessages = [...newMessages, { role: "assistant" as const, content: chunk.content || "" }];
-                               setCurrentGeneratorSession(prev => prev ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : null);
-                               setGeneratorSessions(prev => prev.map(s => s.id === currentGeneratorSession.id ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
+                               // Saved to the idea it was asked in, even if another one is open now.
+                               setCurrentGeneratorSession(prev => prev && prev.id === sessionId ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : prev);
+                               setGeneratorSessions(prev => prev.map(s => s.id === sessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
+                               job.done(chunk.content || "");
                                setGeneratorStreamingContent("");
                                
                                 setIsGeneratorLoading(false);
@@ -4069,11 +4231,15 @@ if (modelsResult.models.length > 0) {
                          );
                        } catch (err) {
                          console.error("Generator error:", err);
-                         if (!wasStopped()) setError(extractErrorMessage(err));
+                         if (!wasStopped()) {
+                           setError(extractErrorMessage(err));
+                           job.fail(extractErrorMessage(err));
+                         }
                          setIsGeneratorLoading(false);
                          setGeneratorStreamingContent("");
                        } finally {
                          generatorAbortControllerRef.current = null;
+                         job.end();
                        }
                     }}
                      placeholder="Describe an idea, or answer the Maker"
@@ -4290,7 +4456,7 @@ if (modelsResult.models.length > 0) {
                       </section>
                     );
                   })}
-                  {!isLoading && replyError && replyError.conversationId === currentConversation.id && (() => {
+                  {!replyHere && replyError && replyError.conversationId === currentConversation.id && (() => {
                     const why = explainReplyError(replyError.raw);
                     const lastIsUser = currentConversation.messages[currentConversation.messages.length - 1]?.role === "user";
                     return (
@@ -4306,7 +4472,7 @@ if (modelsResult.models.length > 0) {
                       </div>
                     );
                   })()}
-                  {isLoading && (() => {
+                  {replyHere && (() => {
                     const streamText = selectedPersona && selectedCharacter ? replaceMacros(streamingContent, selectedPersona.name, selectedCharacter.name) : streamingContent;
                     return (
                     <section className="flex flex-col gap-2" aria-live="polite">
@@ -4774,7 +4940,9 @@ if (modelsResult.models.length > 0) {
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={
-                    inputMode === "do"
+                    isLoading && !replyHere
+                      ? "Another story's reply is being written. Send when it's done."
+                      : inputMode === "do"
                       ? `What does ${selectedPersona?.name ?? "your character"} do?`
                       : inputMode === "narrate"
                       ? "Describe the scene or what happens next…"
@@ -4788,9 +4956,9 @@ if (modelsResult.models.length > 0) {
                     inputMode === "narrate" ? "font-mono text-[14px]" : inputMode === "do" ? "font-story italic text-[16px]" : "font-story text-[17px]"
                   }`}
                   style={{ minHeight: "48px", maxHeight: "140px" }}
-                  disabled={isLoading}
+                  disabled={replyHere}
                 />
-                {isLoading ? (
+                {replyHere ? (
                   <button
                     key="stop"
                     type="button"
@@ -4814,8 +4982,9 @@ if (modelsResult.models.length > 0) {
                   <button
                     key="send"
                     type="submit"
-                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-pen text-white rounded-2xl hover:bg-pen-soft transition-colors"
-                    title={input.trim() ? "Send" : "Empty: new reply or resend last"}
+                    disabled={isLoading}
+                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-pen text-white rounded-2xl hover:bg-pen-soft transition-colors disabled:opacity-50"
+                    title={isLoading ? "Wait for the other story's reply" : input.trim() ? "Send" : "Empty: new reply or resend last"}
                     aria-label="Send"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true">
@@ -4851,6 +5020,9 @@ if (modelsResult.models.length > 0) {
        ))}
      </div>
    
+     {/* In a chat or the Maker, it sits above the message box. */}
+     <ActivityToast isLookingAt={isLookingAt} raised={view === "chat" || (view === "generator" && !!currentGeneratorSession)} />
      </div>
+    </ActivityNav.Provider>
    );
 }

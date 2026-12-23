@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Character } from "@/lib/types";
 import { avatarColor } from "./Avatar";
 import { Sheet, SheetRow } from "./Sheet";
+import { ActivityBell } from "./Activity";
 
 type SortOrder = "added" | "lastChat" | "name";
 
@@ -72,6 +73,7 @@ export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCre
     <div className="mx-auto w-full max-w-[1160px] px-5 lg:px-10 pt-3 lg:pt-9 pb-28 lg:pb-12 flex flex-col gap-4">
       <header className="flex items-center gap-1">
         <h1 className="flex-1 m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Cast</h1>
+        <ActivityBell className="lg:hidden" />
         <button onClick={onImport} className="w-11 h-11 rounded-xl flex items-center justify-center text-fg-soft hover:bg-sunken" aria-label="Import a character file" title="Import character (.json or .png card)">
           <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 4h14M12 20V9m-5 5 5-5 5 5" /></svg>
         </button>

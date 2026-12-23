@@ -27,6 +27,8 @@ interface CharacterEditorProps {
   onPlay: (character: Character) => void;
   /** Portrait drawing (the Portrait studio page). */
   portrait?: PortraitTools;
+  /** Open with the Portrait studio showing (from the Activity list). */
+  openPortrait?: boolean;
 }
 
 const field = "w-full rounded-xl border border-line-strong bg-raised px-3.5 py-3 text-[15px] leading-relaxed text-fg placeholder-fg-muted focus:outline-none focus:border-you";
@@ -66,13 +68,13 @@ function sampleLine(mesExample: string, name: string): string {
 
 const TRASH = <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
 
-export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, portrait }: CharacterEditorProps) {
+export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, portrait, openPortrait = false }: CharacterEditorProps) {
   const [draft, setDraft] = useState<Character>(initial);
   const [tab, setTab] = useState<Tab>("basics");
   const [tagText, setTagText] = useState((initial.tags ?? []).join(", "));
   const [savedAt, setSavedAt] = useState<number | null>(() => (isSaved ? Date.now() : null));
   const [dirty, setDirty] = useState(false);
-  const [showPortrait, setShowPortrait] = useState(false);
+  const [showPortrait, setShowPortrait] = useState(openPortrait);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const onSaveRef = useRef(onSave);
@@ -191,6 +193,7 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
             {imageError && <p className="m-0 -mt-2 text-[13px] text-pen">{imageError}</p>}
             {showPortrait && portrait && (
               <PortraitStudio
+                characterId={draft.id}
                 name={draft.name}
                 description={draft.description}
                 tools={portrait}

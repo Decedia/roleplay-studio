@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { GeneratorConversation } from "@/lib/types";
 import { Sheet, SheetRow } from "./Sheet";
+import { ActivityBell } from "./Activity";
 
 interface MakerHomeProps {
   sessions: GeneratorConversation[];
@@ -40,6 +41,7 @@ export function MakerHome({ sessions, onNew, onOpen, onRename, onDelete, formatT
       <header className="flex items-center gap-3">
         <h1 className="flex-1 m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Maker</h1>
         <button onClick={onNew} className="btn-pen h-11 px-5 text-[15px]">New idea</button>
+        <ActivityBell className="lg:hidden" />
       </header>
       <p className="m-0 text-[15px] text-fg-soft">
         Describe a character idea. The Maker asks a few questions, then writes a full card when you say <span className="font-semibold">&ldquo;generate&rdquo;</span>. Save it to your cast from the card.
