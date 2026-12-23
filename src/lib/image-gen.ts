@@ -21,6 +21,15 @@ export interface ImageSettings {
   writeLooks: boolean;
   /** Gemini model for the Google service. */
   googleModel: string;
+  /** AI Horde painters (workers) to send jobs to; used when hordeOnlyChosen is on. */
+  hordeWorkers: HordeWorkerRef[];
+  hordeOnlyChosen: boolean;
+}
+
+/** A painter the user picked; the name is kept to show it while it's offline. */
+export interface HordeWorkerRef {
+  id: string;
+  name: string;
 }
 
 export const DEFAULT_IMAGE_SETTINGS: ImageSettings = {
@@ -29,6 +38,8 @@ export const DEFAULT_IMAGE_SETTINGS: ImageSettings = {
   count: 4,
   writeLooks: true,
   googleModel: "gemini-2.5-flash-image",
+  hordeWorkers: [],
+  hordeOnlyChosen: false,
 };
 
 export const IMAGE_SETTINGS_KEY = "chat_image_settings";
@@ -36,7 +47,10 @@ export const IMAGE_SETTINGS_KEY = "chat_image_settings";
 export function loadImageSettings(): ImageSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(IMAGE_SETTINGS_KEY) || "{}");
-    return { ...DEFAULT_IMAGE_SETTINGS, ...saved };
+    const workers = Array.isArray(saved.hordeWorkers)
+      ? saved.hordeWorkers.filter((w: unknown): w is HordeWorkerRef => !!w && typeof (w as HordeWorkerRef).id === "string" && typeof (w as HordeWorkerRef).name === "string")
+      : [];
+    return { ...DEFAULT_IMAGE_SETTINGS, ...saved, hordeWorkers: workers.slice(0, MAX_HORDE_WORKERS) };
   } catch {
     return DEFAULT_IMAGE_SETTINGS;
   }
@@ -45,6 +59,7 @@ export function loadImageSettings(): ImageSettings {
 export const STYLE_NAMES: Record<ImageStyle, string> = { anime: "Anime", painted: "Painted", realistic: "Realistic" };
 
 export const SERVICE_NAMES: Record<ImageService, string> = { horde: "AI Horde", cloudflare: "Cloudflare Workers AI", google: "Google Gemini" };
+export const SERVICE_SHORT_NAMES: Record<ImageService, string> = { horde: "AI Horde", cloudflare: "Cloudflare", google: "Gemini" };
 
 /** Words added to the looks for each style. */
 const STYLE_PROMPTS: Record<ImageStyle, string> = {
@@ -133,6 +148,84 @@ export function pickHordeModel(style: ImageStyle, online: HordeModelStatus[]): s
   return busiest?.name ?? null;
 }
 
+/** AI Horde takes at most this many named workers on one job. */
+export const MAX_HORDE_WORKERS = 5;
+
+/** An image worker as /v2/workers?type=image lists it (the fields used here). */
+export interface HordeWorker {
+  id: string;
+  name: string;
+  online: boolean;
+  /** Busy with upkeep: takes no jobs. */
+  maintenance: boolean;
+  trusted: boolean;
+  models: string[];
+  /** Largest picture it draws, in pixels (width × height). */
+  maxPixels: number;
+  /** Megapixel-steps a second. */
+  speed: number;
+  fulfilled: number;
+}
+
+/** Online image workers, fastest first. */
+export async function fetchHordeWorkers(signal?: AbortSignal): Promise<HordeWorker[]> {
+  const data = await hordeCall({ action: "image-workers" }, signal);
+  const list: Record<string, unknown>[] = Array.isArray(data) ? data : [];
+  return list
+    .filter((w) => typeof w.id === "string" && typeof w.name === "string")
+    .map((w) => ({
+      id: w.id as string,
+      name: w.name as string,
+      online: w.online !== false,
+      maintenance: w.maintenance_mode === true || w.paused === true,
+      trusted: w.trusted === true,
+      models: Array.isArray(w.models) ? (w.models as unknown[]).filter((m): m is string => typeof m === "string") : [],
+      maxPixels: Number(w.max_pixels) || 0,
+      speed: parseFloat(String(w.performance ?? "")) || 0,
+      fulfilled: Number(w.requests_fulfilled) || 0,
+    }))
+    .sort((a, b) => b.speed - a.speed);
+}
+
+/** Can the worker take a job now? */
+export const workerReady = (w: HordeWorker) => w.online && !w.maintenance;
+
+/** Does the worker run one of the style's preferred models? */
+export function workerFitsStyle(w: HordeWorker, style: ImageStyle): boolean {
+  const wanted = new Set(HORDE_STYLE_MODELS[style].map((m) => m.toLowerCase()));
+  return w.models.some((m) => wanted.has(m.toLowerCase()));
+}
+
+/** Picture size and steps for a model: XL models want bigger pictures. */
+export function hordeJobShape(model: string | null) {
+  const xl = model ? /xl/i.test(model) : false;
+  return { size: xl ? 832 : 512, steps: xl ? 25 : 28 };
+}
+
+/** About how long one picture takes on this worker, in seconds; null when it doesn't say. */
+export function workerSeconds(w: HordeWorker, model: string | null = null): number | null {
+  if (!w.speed) return null;
+  const { size, steps } = hordeJobShape(model ?? w.models.find((m) => /xl/i.test(m)) ?? w.models[0] ?? null);
+  return Math.max(1, Math.round(((size * size) / 1_000_000) * steps / w.speed));
+}
+
+/**
+ * The model to ask the chosen workers for: the style's favourite that one of
+ * them runs, else the model most of them share.
+ */
+export function pickModelForWorkers(style: ImageStyle, workers: HordeWorker[]): string | null {
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const w of workers) {
+    for (const m of w.models) {
+      const key = m.toLowerCase();
+      const entry = counts.get(key) ?? { name: m, count: 0 };
+      entry.count++;
+      counts.set(key, entry);
+    }
+  }
+  return pickHordeModel(style, [...counts.values()]);
+}
+
 async function hordeCall(body: Record<string, unknown>, signal?: AbortSignal) {
   const response = await fetch("/api/kobold-horde", {
     method: "POST",
@@ -152,24 +245,40 @@ const ordinal = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? `${n}st` : n % 
 
 async function drawWithHorde({ settings, style, looks, keys, signal, onStatus }: DrawOptions): Promise<string[]> {
   const apiKey = keys.hordeKey || undefined;
-  onStatus?.("Finding a free painter…");
   let model: string | null = null;
-  try {
-    const online = await hordeCall({ action: "image-models" }, signal);
-    model = pickHordeModel(style, Array.isArray(online) ? online : []);
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  let workerIds: string[] | undefined;
+  let size: number | undefined;
+  if (settings.hordeOnlyChosen && settings.hordeWorkers.length > 0) {
+    onStatus?.("Checking your painters…");
+    const chosen = new Set(settings.hordeWorkers.map((w) => w.id));
+    const ready = (await fetchHordeWorkers(signal)).filter((w) => chosen.has(w.id) && workerReady(w));
+    if (ready.length === 0) throw new Error("None of your chosen painters is online. Choose others, or switch to Any painter.");
+    model = pickModelForWorkers(style, ready);
+    const serving = ready.filter((w) => model && w.models.some((m) => m.toLowerCase() === model!.toLowerCase()));
+    workerIds = serving.map((w) => w.id);
+    // A painter refuses pictures bigger than its limit; drop to the small size if none can take the big one.
+    const shape = hordeJobShape(model);
+    if (serving.every((w) => w.maxPixels > 0 && w.maxPixels < shape.size * shape.size)) size = 512;
+  } else {
+    onStatus?.("Finding a free painter…");
+    try {
+      const online = await hordeCall({ action: "image-models" }, signal);
+      model = pickHordeModel(style, Array.isArray(online) ? online : []);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
   }
-  const isXL = model ? /xl/i.test(model) : false;
-  const size = isXL ? 832 : 512;
+  const shape = hordeJobShape(model);
+  const side = size ?? shape.size;
   const { id } = await hordeCall(
     {
       action: "image-submit",
       apiKey,
       payload: {
         prompt: `${portraitPrompt(looks, style)} ### ${NEGATIVE}`,
-        params: { width: size, height: size, steps: isXL ? 25 : 28, n: settings.count, cfg_scale: 6, sampler_name: "k_euler_a", karras: true },
+        params: { width: side, height: side, steps: shape.steps, n: settings.count, cfg_scale: 6, sampler_name: "k_euler_a", karras: true },
         models: model ? [model] : undefined,
+        workers: workerIds,
         nsfw: false,
         censor_nsfw: true,
         r2: false,
@@ -199,7 +308,7 @@ async function drawWithHorde({ settings, style, looks, keys, signal, onStatus }:
       if (check.faulted) throw new Error("An AI Horde painter failed on this job. Try again.");
       if (check.is_possible === false) {
         cancel();
-        throw new Error("No AI Horde painter can take this job right now. Try another style or service.");
+        throw new Error(workerIds ? "Your chosen painters can't take this job. Choose others, or switch to Any painter." : "No AI Horde painter can take this job right now. Try another style or service.");
       }
       if (check.done) break;
       const wait = Number(check.wait_time) || 0;
@@ -231,7 +340,7 @@ async function drawWithHorde({ settings, style, looks, keys, signal, onStatus }:
 
 async function drawWithCloudflare({ settings, style, looks, keys, signal, onStatus }: DrawOptions): Promise<string[]> {
   if (!keys.cloudflareToken || !keys.cloudflareAccountId) {
-    throw new Error("Cloudflare needs your account ID and API token. Add them under Settings > Connection > Cloudflare Workers AI.");
+    throw new Error("Cloudflare needs your account ID and API token. Fill them in above.");
   }
   const prompt = portraitPrompt(looks, style);
   const images: string[] = [];
@@ -260,7 +369,7 @@ async function drawWithCloudflare({ settings, style, looks, keys, signal, onStat
 // Google Gemini
 
 async function drawWithGoogle({ settings, style, looks, keys, signal, onStatus }: DrawOptions): Promise<string[]> {
-  if (!keys.googleKey) throw new Error("Google needs an AI Studio key. Add one under Settings > Connection > Google AI Studio.");
+  if (!keys.googleKey) throw new Error("Gemini needs a Google AI Studio key. Fill it in above.");
   const model = settings.googleModel || DEFAULT_IMAGE_SETTINGS.googleModel;
   const images: string[] = [];
   for (let i = 0; i < settings.count; i++) {
@@ -288,12 +397,49 @@ async function drawWithGoogle({ settings, style, looks, keys, signal, onStatus }
     if (!image?.data) {
       onStatus?.("");
       if (images.length > 0) return images;
-      throw new Error(`${model} sent no picture. Pick a Gemini image model in Settings > Images.`);
+      throw new Error(`${model} sent no picture. Use a Gemini image model, such as ${DEFAULT_IMAGE_SETTINGS.googleModel}.`);
     }
     images.push(`data:${image.mimeType || "image/png"};base64,${image.data}`);
   }
   onStatus?.("");
   return images;
+}
+
+// ---------------------------------------------------------------------------
+// Checking a connection
+
+/** Checks the service's keys with a light call. Resolves to a short line to show; throws a readable error. */
+export async function testImageService(service: ImageService, keys: DrawKeys): Promise<string> {
+  if (service === "horde") {
+    if (!keys.hordeKey) return "No key: you draw as anonymous, at the back of the queue.";
+    const response = await fetch("/api/limits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "kobold-horde", apiKey: keys.hordeKey }),
+    });
+    const data = await readJson(response);
+    if (!response.ok || data.error) throw new Error(extractErrorMessage(data.error) || `HTTP ${response.status}`);
+    const rows: { label: string; value: string }[] = data.rows ?? [];
+    return `Key works${rows.length ? `: ${rows.map((r) => `${r.label} ${r.value}`).join(" · ")}` : ""}.`;
+  }
+  if (service === "cloudflare") {
+    if (!keys.cloudflareToken || !keys.cloudflareAccountId) throw new Error("Fill in the account ID and the API token.");
+    const response = await fetch("/api/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "cloudflare", apiKey: keys.cloudflareToken, accountId: keys.cloudflareAccountId }),
+    });
+    const data = await readJson(response);
+    if (!response.ok || data.error) throw new Error(extractErrorMessage(data.error) || `HTTP ${response.status}`);
+    return "Token and account work.";
+  }
+  if (!keys.googleKey) throw new Error("Fill in the AI Studio key.");
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": keys.googleKey } });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(extractErrorMessage(data?.error ?? `HTTP ${response.status}`));
+  }
+  return "Key works. Image models need billing on the key.";
 }
 
 // ---------------------------------------------------------------------------

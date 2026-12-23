@@ -37,9 +37,8 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 // Import from modular chat structure
 import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
 import { explainReplyError } from "@/lib/reply-error";
-import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, SERVICE_NAMES as IMAGE_SERVICE_NAMES, cleanLooks, drawPortraits, loadImageSettings, looksRequest, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
-import type { PortraitTools } from "@/components/app/PortraitSheet";
-import { ImagesPage } from "@/components/app/settings/ImagesPage";
+import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, cleanLooks, drawPortraits, loadImageSettings, looksRequest, testImageService, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
+import type { PortraitTools } from "@/components/app/PortraitStudio";
 import { ModelSheet } from "@/components/app/ModelSheet";
 import { clearRestorePoints, listSettingsPoints, listStoryVersions, readStoredJson, restoreSettingsPoint, saveSettingsPoint, saveStoryVersion, STORY_EVERY_MS, type SettingsPoint, type StoryVersion } from "@/lib/restore-points";
 import { pointTime, StoryVersionsSheet } from "@/components/app/settings/RestorePoints";
@@ -478,7 +477,7 @@ const DAMAGED_NAMES: Record<string, string> = {
 /** "1 line", "4 lines". */
 const lineCountText = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
-type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools" | "images";
+type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools";
 
 type ViewType = "home" | "cast" | "character" | "newscene" | "settings" | "personas" | "chat" | "generator";
 
@@ -2265,11 +2264,37 @@ if (modelsResult.models.length > 0) {
     };
   };
 
+  /** The Connection service each image service takes its key from. */
+  const IMAGE_KEY_SERVICE: Record<ImageService, LLMProviderType> = { horde: "kobold-horde", cloudflare: "cloudflare", google: "google-ai-studio" };
+
+  /** Writes a key into the service's active Connection profile, making a "Main" profile if there is none. */
+  const setImageKey = (service: ImageService, patch: { apiKey?: string; accountId?: string }) => {
+    const type = IMAGE_KEY_SERVICE[service];
+    setProviderConfigs((prev) => {
+      const current = prev[type];
+      const existing = current.profiles.find((p) => p.id === current.activeProfileId);
+      if (existing) {
+        return { ...prev, [type]: { ...current, profiles: current.profiles.map((p) => (p.id === existing.id ? { ...p, ...patch } : p)) } };
+      }
+      const created: ProviderProfile = {
+        id: `${type}-${Date.now()}`,
+        name: "Main",
+        createdAt: Date.now(),
+        ...(type === "kobold-horde" ? { selectedModel: DEFAULT_KOBOLD_HORDE_MODEL } : {}),
+        ...patch,
+      };
+      return { ...prev, [type]: { ...current, profiles: [...current.profiles, created], activeProfileId: created.id } };
+    });
+  };
+
   /** Portrait drawing for the character editor. Looks are written by the chat model in use. */
   const portraitTools: PortraitTools = {
     settings: imageSettings,
-    setStyle: (style) => setImageSettings((prev) => ({ ...prev, style })),
-    writeLooks: imageSettings.writeLooks && globalSettings.modelId
+    setSettings: (patch) => setImageSettings((prev) => ({ ...prev, ...patch })),
+    keys: imageKeys(),
+    setKey: setImageKey,
+    test: (service) => testImageService(service, imageKeys()),
+    writeLooks: globalSettings.modelId
       ? async (name, description, signal) => {
           const currentConfig = providerConfigs[activeProvider];
           const activeProfile = currentConfig.profiles.find(p => p.id === currentConfig.activeProfileId);
@@ -2297,16 +2322,6 @@ if (modelsResult.models.length > 0) {
         }
       : undefined,
     draw: (style, looks, signal, onStatus) => drawPortraits({ settings: imageSettings, style, looks, keys: imageKeys(), signal, onStatus }),
-    openSettings: () => openSettings("images"),
-  };
-
-  /** What Settings › Images should point out as missing for each service. */
-  const imageServiceMissing = (): Partial<Record<ImageService, string>> => {
-    const keys = imageKeys();
-    return {
-      cloudflare: !keys.cloudflareToken || !keys.cloudflareAccountId ? "Add your Cloudflare account ID and token under Connection first." : undefined,
-      google: !keys.googleKey ? "Add a Google AI Studio key under Connection first." : undefined,
-    };
   };
 
   const deleteCharacter = (id: string) => {
@@ -3389,7 +3404,6 @@ if (modelsResult.models.length > 0) {
       rows: [
         { label: "Connection", value: providerName, onClick: () => openSettings("connection"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" /> },
         { label: "Writing and length", value: replyLengthLabel(globalSettings), onClick: () => openSettings("writing"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /> },
-        { label: "Images", value: IMAGE_SERVICE_NAMES[imageSettings.service], onClick: () => openSettings("images"), icon: <><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path strokeLinecap="round" strokeLinejoin="round" d="m20 16-5-5-9 8" /></> },
       ],
     },
     {
@@ -3711,14 +3725,6 @@ if (modelsResult.models.length > 0) {
               storyIds={new Set(conversations.map(c => c.id))}
               characterIds={new Set(characters.map(c => c.id))}
               onRestoreStory={(c) => void restoreStory(c)}
-            />
-          )}
-          {view === "settings" && settingsPage === "images" && (
-            <ImagesPage
-              settings={imageSettings}
-              onChange={(patch) => setImageSettings((prev) => ({ ...prev, ...patch }))}
-              onBack={closeSettingsPage}
-              missing={imageServiceMissing()}
             />
           )}
           {view === "settings" && settingsPage === "tools" && (
