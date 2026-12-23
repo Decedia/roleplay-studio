@@ -240,7 +240,7 @@ async function drawWithCloudflare({ settings, style, looks, keys, signal, onStat
     const response = await fetch("/api/cloudflare-image", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ apiKey: keys.cloudflareToken, accountId: keys.cloudflareAccountId, prompt, seed: Math.floor(Math.random() * 2 ** 31) }),
+      body: JSON.stringify({ apiKey: keys.cloudflareToken, accountId: keys.cloudflareAccountId, prompt }),
       signal,
     });
     const data = await readJson(response);
