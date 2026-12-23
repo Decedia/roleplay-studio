@@ -5,7 +5,7 @@ import type { Character, CharacterBookEntry } from "@/lib/types";
 import { exportToSillyTavern } from "@/lib/character-import";
 import { ScriptText } from "@/components/chat/components/ScriptText";
 import { Avatar } from "./Avatar";
-import { PortraitSheet, type PortraitTools } from "./PortraitSheet";
+import { PortraitStudio, type PortraitTools } from "./PortraitStudio";
 import { toAvatar } from "@/lib/image-gen";
 
 type Tab = "basics" | "voice" | "openings" | "lorebook" | "advanced";
@@ -25,7 +25,7 @@ interface CharacterEditorProps {
   onSave: (character: Character) => void;
   onBack: () => void;
   onPlay: (character: Character) => void;
-  /** Portrait drawing (Settings › Images). */
+  /** Portrait drawing (the Portrait studio page). */
   portrait?: PortraitTools;
 }
 
@@ -118,15 +118,6 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
     reader.readAsDataURL(file);
   };
 
-  // Settings › Images replaces this screen; save first so nothing typed is lost.
-  const portraitTools: PortraitTools | undefined = portrait && {
-    ...portrait,
-    openSettings: () => {
-      if (canSave) onSave({ ...draft, name: draft.name.trim() });
-      portrait.openSettings();
-    },
-  };
-
   const exportCard = () => {
     const blob = new Blob([exportToSillyTavern(draft)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -191,18 +182,18 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
             <div className="flex flex-wrap gap-2 -mt-2">
               <button onClick={() => fileRef.current?.click()} className="btn-quiet">{draft.avatar ? "Change picture" : "Add picture"}</button>
               {draft.avatar && <button onClick={() => update({ avatar: undefined })} className="btn-quiet">Remove</button>}
-              {portraitTools && (
+              {portrait && (
                 <button onClick={() => setShowPortrait(true)} disabled={!draft.description.trim()} className="btn-quiet" title={draft.description.trim() ? "Draw a portrait from the description" : "Write a description first"}>
                   Draw portrait
                 </button>
               )}
             </div>
             {imageError && <p className="m-0 -mt-2 text-[13px] text-pen">{imageError}</p>}
-            {showPortrait && portraitTools && (
-              <PortraitSheet
+            {showPortrait && portrait && (
+              <PortraitStudio
                 name={draft.name}
                 description={draft.description}
-                tools={portraitTools}
+                tools={portrait}
                 onUse={(avatar) => update({ avatar })}
                 onClose={() => setShowPortrait(false)}
               />

@@ -9,7 +9,8 @@ import { jsonError, readJsonBody, readUpstreamError } from "@/lib/server/proxy";
  *
  * Text actions: "workers" (online text workers), "submit" (start a job),
  * "status" (poll a job), "cancel" (leave the queue).
- * Image actions: "image-models" (image models online), "image-submit",
+ * Image actions: "image-models" (image models online), "image-workers"
+ * (online image workers), "image-submit",
  * "image-check" (queue state, small), "image-status" (the pictures),
  * "image-cancel".
  */
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
     init = { method: action === "cancel" ? "DELETE" : "GET", headers };
   } else if (action === "image-models") {
     url = `${BASE_URL}/status/models?type=image`;
+    init = { headers: { "Client-Agent": CLIENT_AGENT } };
+  } else if (action === "image-workers") {
+    url = `${BASE_URL}/workers?type=image`;
     init = { headers: { "Client-Agent": CLIENT_AGENT } };
   } else if (action === "image-submit") {
     if (!body.payload || typeof body.payload !== "object") return jsonError("Missing job payload", 400);
