@@ -293,10 +293,13 @@ html, body {
   max-width: 100vw;
 }
 
-/* Ensure images don't overflow */
-img, video {
-  max-width: 100%;
-  height: auto;
+/* Ensure images don't overflow. In the base layer, so size utilities
+   such as h-full on an <img> still win (unlayered CSS beats every layer). */
+@layer base {
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
 }
 
 /* Buttons: one set for the whole app. */
