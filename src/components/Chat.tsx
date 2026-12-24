@@ -52,6 +52,7 @@ import { TopBar, BottomBar, ModelChip, type MainTab } from "@/components/app/App
 import { StoriesHome } from "@/components/app/StoriesHome";
 import { NewScene } from "@/components/app/NewScene";
 import { CastGrid } from "@/components/app/CastGrid";
+import { personaContextText, personaPromptMessages, parsePersonaReply, type PersonaDraft, type PersonaRequest } from "@/lib/persona-maker";
 import { SettingsHome, type SettingsSection } from "@/components/app/SettingsHome";
 import { CharacterEditor } from "@/components/app/CharacterEditor";
 import { PersonasPage } from "@/components/app/PersonasPage";
@@ -1948,10 +1949,54 @@ export default function Chat() {
   }, [showUserMenu]);
 
   // Persona functions
-  const addPersona = (name: string, description: string): Persona => {
-    const persona: Persona = { id: crypto.randomUUID(), name, description, createdAt: Date.now() };
+  const addPersona = (name: string, description: string, link?: Pick<Persona, "characterId" | "relationship">): Persona => {
+    const persona: Persona = { id: crypto.randomUUID(), name, description, createdAt: Date.now(), ...link };
     setPersonas((prev) => [...prev, persona]);
     return persona;
+  };
+
+  /** Asks the connected model for a persona built around a character card. */
+  const generatePersonaFor = async (character: Character, request: PersonaRequest, signal: AbortSignal): Promise<PersonaDraft> => {
+    const currentConfig = providerConfigs[activeProvider];
+    const activeProfile = currentConfig?.profiles.find(p => p.id === currentConfig.activeProfileId) ?? currentConfig?.profiles[0];
+    if (!currentConfig || !activeProfile) throw new Error("Connect a model first in Settings, Connection.");
+    const profileConfig = {
+      ...currentConfig,
+      apiKey: activeProfile.apiKey || "",
+      projectId: activeProfile.projectId || "",
+      serviceAccountJson: activeProfile.serviceAccountJson,
+      vertexMode: activeProfile.vertexMode,
+      vertexLocation: activeProfile.vertexLocation,
+      selectedModel: globalSettings.modelId || activeProfile.selectedModel,
+    };
+    const abortController = new AbortController();
+    signal.addEventListener("abort", () => abortController.abort());
+    let text = "";
+    let failure: string | null = null;
+    await streamChatMessage(
+      personaPromptMessages(character, request),
+      profileConfig,
+      {
+        temperature: Math.max(globalSettings.temperature, 0.8),
+        maxTokens: Math.max(globalSettings.maxTokens, 1200),
+        topP: globalSettings.topP,
+        topK: globalSettings.topK,
+        systemPrompt: "",
+        enableThinking: globalSettings.enableThinking,
+        thinkingLevel: globalSettings.thinkingLevel,
+        thinkingBudget: globalSettings.thinkingBudget,
+        abortController,
+      },
+      (chunk) => {
+        if (chunk.error) failure = extractErrorMessage(chunk.error);
+        if (chunk.content !== undefined) text = chunk.content;
+      }
+    );
+    if (signal.aborted) throw new Error("Stopped.");
+    if (failure) throw new Error(failure);
+    const draft = parsePersonaReply(text);
+    if (!draft) throw new Error(text.trim() ? "The model's answer wasn't in the expected shape. Tap again to retry." : EMPTY_REPLY_ERROR);
+    return draft;
   };
 
   const updatePersona = (persona: Persona) => {
@@ -2643,7 +2688,7 @@ if (modelsResult.models.length > 0) {
       const { systemPrompt, characterContext, beforeContextInstructions, afterContextInstructions, inlineInstructions } = buildFullSystemPrompt(
         selectedCharacter,
         selectedPersona.name,
-        selectedPersona.description,
+        personaContextText(selectedPersona, [selectedCharacter, ...sceneOthers(currentConversation)]),
         history,
         globalInstructions,
         currentConversation.summaryMemory,
@@ -3420,7 +3465,9 @@ if (modelsResult.models.length > 0) {
   const [newSceneKey, setNewSceneKey] = useState(0);
   const openNewScene = (init: { characterId?: string; personaId?: string } = {}) => {
     const lastPersonaId = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.personaId;
-    setNewSceneInit({ personaId: init.personaId ?? selectedPersona?.id ?? lastPersonaId, characterId: init.characterId });
+    // A persona made for this character goes first.
+    const linkedPersonaId = init.characterId ? personas.find((p) => p.characterId === init.characterId)?.id : undefined;
+    setNewSceneInit({ personaId: init.personaId ?? linkedPersonaId ?? selectedPersona?.id ?? lastPersonaId, characterId: init.characterId });
     setNewSceneKey((k) => k + 1);
     setView("newscene");
   };
@@ -3558,7 +3605,7 @@ if (modelsResult.models.length > 0) {
     const { systemPrompt, characterContext, beforeContextInstructions, afterContextInstructions } = buildFullSystemPrompt(
       selectedCharacter,
       selectedPersona.name,
-      selectedPersona.description,
+      personaContextText(selectedPersona, [selectedCharacter, ...sceneOthers(currentConversation)]),
       currentConversation.messages,
       globalInstructions,
       undefined,
@@ -3918,6 +3965,7 @@ if (modelsResult.models.length > 0) {
           {view === "personas" && (
             <PersonasPage
               personas={personas}
+              characters={characters}
               onBack={() => setView("settings")}
               onAdd={addPersona}
               onUpdate={updatePersona}
@@ -3937,6 +3985,9 @@ if (modelsResult.models.length > 0) {
               onStartScene={(character) => openNewScene({ characterId: character.id })}
               onEdit={(character) => openCharacterEditor(character)}
               onDelete={(character) => deleteCharacter(character.id)}
+              generatePersona={generatePersonaFor}
+              onSavePersona={(character, draft) => addPersona(draft.name, draft.description, { characterId: character.id, relationship: draft.relationship }).id}
+              onStartSceneAs={(character, personaId) => openNewScene({ characterId: character.id, personaId })}
               notice={
                 importError ? (
                   <div className="bg-pen-tint border border-pen-line rounded-xl px-4 py-3 text-pen text-sm">{importError}</div>
