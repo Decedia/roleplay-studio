@@ -113,7 +113,7 @@ export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRena
             </div>
           </div>
           {lastReply && (
-            <div className="hidden lg:block border-l border-line bg-[#FDFCF8] px-9 py-8 max-h-[260px] overflow-hidden">
+            <div className="hidden lg:block border-l border-line bg-note px-9 py-8 max-h-[260px] overflow-hidden">
               <ScriptText content={lastReply} speaker={latest.character.name} mainCharacter={latest.character.name} />
             </div>
           )}

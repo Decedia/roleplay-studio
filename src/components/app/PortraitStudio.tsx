@@ -346,7 +346,7 @@ export function PortraitStudio({ characterId, name, description, tools, onUse, o
               <a href={KEY_LINKS[service].href} target="_blank" rel="noopener noreferrer" className="btn-quiet flex-1 h-10 inline-flex items-center justify-center gap-1">{KEY_LINKS[service].label} <span aria-hidden="true">↗</span></a>
             </div>
             {test?.service === service && (
-              <p role="status" className={`m-0 mt-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-[12.5px] leading-snug ${test.state === "fail" ? "border-pen bg-pen-tint text-fg" : test.state === "ok" ? "border-ok bg-[#E9F5EE] text-fg" : "border-line-strong bg-sunken text-fg-soft"}`}>
+              <p role="status" className={`m-0 mt-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-[12.5px] leading-snug ${test.state === "fail" ? "border-pen bg-pen-tint text-fg" : test.state === "ok" ? "border-ok bg-ok-tint text-fg" : "border-line-strong bg-sunken text-fg-soft"}`}>
                 {test.state === "fail" ? <><b>Didn&apos;t work:</b> {test.text}</> : test.text}
               </p>
             )}
@@ -422,7 +422,7 @@ export function PortraitStudio({ characterId, name, description, tools, onUse, o
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={src} alt="" className="w-full h-full object-cover" />
                   {i === picked && (
-                    <span aria-hidden="true" className="absolute top-2 right-2 w-[26px] h-[26px] rounded-full bg-pen text-white flex items-center justify-center">
+                    <span aria-hidden="true" className="absolute top-2 right-2 w-[26px] h-[26px] rounded-full bg-pen text-on-pen flex items-center justify-center">
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="m5 12 5 5 9-10" /></svg>
                     </span>
                   )}

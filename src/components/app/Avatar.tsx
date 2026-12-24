@@ -1,8 +1,8 @@
 "use client";
 
-import { SPEAKER_COLORS } from "@/components/chat/components/ScriptText";
+import { SPEAKER_SOLID } from "@/components/chat/components/ScriptText";
 
-const AVATAR_COLORS = [...SPEAKER_COLORS, "#5B4BA8", "#4A4A52"];
+const AVATAR_COLORS = [...SPEAKER_SOLID, "#5B4BA8", "#4A4A52"];
 
 /** A stable colour for a name, used behind initials. */
 export function avatarColor(name: string): string {

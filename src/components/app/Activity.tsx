@@ -54,7 +54,7 @@ export function ActivityBell({ className = "" }: { className?: string }) {
       <button onClick={() => setOpen(true)} aria-label={label} title={label} className={`relative w-11 h-11 rounded-xl flex items-center justify-center text-fg-soft hover:bg-sunken flex-shrink-0 ${className}`}>
         {BELL}
         {unseen > 0 ? (
-          <span aria-hidden="true" className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-pen text-white text-[11px] font-semibold flex items-center justify-center">{unseen}</span>
+          <span aria-hidden="true" className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-pen text-on-pen text-[11px] font-semibold flex items-center justify-center">{unseen}</span>
         ) : running > 0 ? (
           <span aria-hidden="true" className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-pen animate-pulse motion-reduce:animate-none" />
         ) : null}

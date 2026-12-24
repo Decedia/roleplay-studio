@@ -83,7 +83,7 @@ export function MemoryPage({ onBack, globalSettings, setGlobalSettings, activePr
       )}
 
       {story && (
-        <Card className="p-4 flex flex-col gap-3 bg-[#FFFDF8]">
+        <Card className="p-4 flex flex-col gap-3 bg-note">
           <div className="flex items-center justify-between gap-3">
             <span className="label-mono truncate">Story so far · {story.title}</span>
             <span className="label-mono flex-shrink-0">{story.lines} lines</span>
