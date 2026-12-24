@@ -4,6 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Character } from "@/lib/types";
 import { avatarColor } from "./Avatar";
 import { Sheet, SheetRow } from "./Sheet";
+import { PersonaMakerSheet } from "./PersonaMakerSheet";
+import type { PersonaDraft, PersonaRequest } from "@/lib/persona-maker";
 import { ActivityBell } from "./Activity";
 
 type SortOrder = "added" | "lastChat" | "name";
@@ -19,6 +21,10 @@ interface CastGridProps {
   onStartScene: (character: Character) => void;
   onEdit: (character: Character) => void;
   onDelete: (character: Character) => void;
+  generatePersona: (character: Character, request: PersonaRequest, signal: AbortSignal) => Promise<PersonaDraft>;
+  /** Saves a persona made for this character and returns its id. */
+  onSavePersona: (character: Character, draft: PersonaDraft) => string;
+  onStartSceneAs: (character: Character, personaId: string) => void;
   /** Import result or error, shown above the grid. */
   notice?: ReactNode;
 }
@@ -29,7 +35,8 @@ function plain(text: string, name: string): string {
   return text.replace(/\{\{char\}\}/gi, name).replace(/\{\{user\}\}/gi, "you").replace(/[*_"]/g, "").replace(/\s+/g, " ").trim();
 }
 
-export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCreate, onImport, onStartScene, onEdit, onDelete, notice }: CastGridProps) {
+export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCreate, onImport, onStartScene, onEdit, onDelete, generatePersona, onSavePersona, onStartSceneAs, notice }: CastGridProps) {
+  const [personaFor, setPersonaFor] = useState<Character | null>(null);
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<Character | null>(null);
@@ -171,6 +178,12 @@ export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCre
             onClick={() => { onEdit(menuFor); setMenuFor(null); }}
           />
           <SheetRow
+            icon={<svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path strokeLinecap="round" d="M3 20a6 6 0 0 1 12 0M18 8v6M15 11h6" /></svg>}
+            title={`Make a persona for ${menuFor.name}`}
+            hint="AI writes who you are to them"
+            onClick={() => { setPersonaFor(menuFor); setMenuFor(null); }}
+          />
+          <SheetRow
             danger
             icon={<svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>}
             title="Delete character"
@@ -178,6 +191,15 @@ export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCre
             onClick={() => { onDelete(menuFor); setMenuFor(null); }}
           />
         </Sheet>
+      )}
+      {personaFor && (
+        <PersonaMakerSheet
+          character={personaFor}
+          generate={(request, signal) => generatePersona(personaFor, request, signal)}
+          onSave={(draft) => onSavePersona(personaFor, draft)}
+          onStartScene={(personaId) => { onStartSceneAs(personaFor, personaId); setPersonaFor(null); }}
+          onClose={() => setPersonaFor(null)}
+        />
       )}
     </div>
   );

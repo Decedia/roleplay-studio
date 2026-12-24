@@ -6,6 +6,10 @@ export interface Persona {
   name: string;
   description: string;
   createdAt: number;
+  /** Character this persona was made for; their relationship goes into scenes with them. */
+  characterId?: string;
+  /** How the persona and that character know each other. */
+  relationship?: string;
 }
 
 // AI character (who the AI roleplays as)
