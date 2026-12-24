@@ -42,7 +42,7 @@ import type { PortraitTools } from "@/components/app/PortraitStudio";
 import { ModelSheet } from "@/components/app/ModelSheet";
 import { clearRestorePoints, listSettingsPoints, listStoryVersions, readStoredJson, restoreSettingsPoint, saveSettingsPoint, saveStoryVersion, STORY_EVERY_MS, type SettingsPoint, type StoryVersion } from "@/lib/restore-points";
 import { pointTime, StoryVersionsSheet } from "@/components/app/settings/RestorePoints";
-import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor } from "@/components/chat/components";
+import { ThinkingSection, FormattedText, ChatInput, CharacterCardPreview, ScriptText, speakerColor, speakerSolid } from "@/components/chat/components";
 import { Sheet } from "@/components/app/Sheet";
 import { Avatar } from "@/components/app/Avatar";
 import { TopBar, BottomBar, ModelChip, type MainTab } from "@/components/app/AppNav";
@@ -59,6 +59,7 @@ import { StylesPage } from "@/components/app/settings/StylesPage";
 import { MemoryPage, summaryLabel } from "@/components/app/settings/MemoryPage";
 import { BackupsPage, backupLabel } from "@/components/app/settings/BackupsPage";
 import { ToolsPage } from "@/components/app/settings/ToolsPage";
+import { AppearancePage, useAppearanceLabel } from "@/components/app/settings/AppearancePage";
 import { StyleImportButton } from "@/components/app/settings/StyleImport";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -477,7 +478,7 @@ const DAMAGED_NAMES: Record<string, string> = {
 /** "1 line", "4 lines". */
 const lineCountText = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
-type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools";
+type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools" | "appearance";
 
 type ViewType = "home" | "cast" | "character" | "newscene" | "settings" | "personas" | "chat" | "generator";
 
@@ -3398,6 +3399,7 @@ if (modelsResult.models.length > 0) {
   }, [view, settingsPage, conversations, characters]);
 
   const activeStyleName = instructionPresets.find(p => p.id === activeStyleId)?.name;
+  const appearanceLabel = useAppearanceLabel();
   const settingsSections: SettingsSection[] = [
     {
       title: "Model",
@@ -3417,6 +3419,12 @@ if (modelsResult.models.length > 0) {
       title: "You",
       rows: [
         { label: "Personas", value: personas.length ? `${personas.length}` : undefined, onClick: () => setView("personas"), icon: <><circle cx="12" cy="8" r="4" /><path strokeLinecap="round" d="M4 21a8 8 0 0 1 16 0" /></> },
+      ],
+    },
+    {
+      title: "App",
+      rows: [
+        { label: "Appearance", value: appearanceLabel, onClick: () => openSettings("appearance"), icon: <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none" /></> },
       ],
     },
     {
@@ -3573,7 +3581,7 @@ if (modelsResult.models.length > 0) {
           <div className="max-w-4xl mx-auto">
             <div className="bg-sunken border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl backdrop-blur-sm flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <svg className="w-5 h-5 text-[#8A5A00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-warn-strong" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
                 <span className="text-sm">
@@ -3585,7 +3593,7 @@ if (modelsResult.models.length > 0) {
               </div>
               <button
                 onClick={handleUndoDelete}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#B07200] hover:bg-[#8A5A00] rounded-lg transition-colors text-sm"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-warn hover:bg-warn-strong text-page rounded-lg transition-colors text-sm"
               >
                 Undo
               </button>
@@ -3727,6 +3735,7 @@ if (modelsResult.models.length > 0) {
               onRestoreStory={(c) => void restoreStory(c)}
             />
           )}
+          {view === "settings" && settingsPage === "appearance" && <AppearancePage onBack={closeSettingsPage} />}
           {view === "settings" && settingsPage === "tools" && (
             <ToolsPage
               onBack={closeSettingsPage}
@@ -3778,9 +3787,9 @@ if (modelsResult.models.length > 0) {
               onDelete={(character) => deleteCharacter(character.id)}
               notice={
                 importError ? (
-                  <div className="bg-pen-tint border border-[#EBC3BE] rounded-xl px-4 py-3 text-pen text-sm">{importError}</div>
+                  <div className="bg-pen-tint border border-pen-line rounded-xl px-4 py-3 text-pen text-sm">{importError}</div>
                 ) : importSuccess ? (
-                  <div className="bg-[#E9F5EE] border border-[#BFE3CC] rounded-xl px-4 py-3 text-ok text-sm">{importSuccess}</div>
+                  <div className="bg-ok-tint border border-ok-line rounded-xl px-4 py-3 text-ok text-sm">{importSuccess}</div>
                 ) : null
               }
             />
@@ -3855,7 +3864,7 @@ if (modelsResult.models.length > 0) {
                                           {message.role === "user" && (
                                             <button
                                               onClick={() => handleGeneratorRetryFromIndex(idx)}
-                                              className="px-3 py-1 text-sm bg-pen text-page rounded-lg hover:bg-pen-soft transition-colors"
+                                              className="px-3 py-1 text-sm bg-pen text-on-pen rounded-lg hover:bg-pen-soft transition-colors"
                                             >
                                               Save & Retry
                                             </button>
@@ -4300,7 +4309,7 @@ if (modelsResult.models.length > 0) {
                           No reply · {why.short}
                         </span>
                         <span className="flex gap-1.5">
-                          <button onClick={() => handleRetry()} className="h-9 px-3.5 rounded-full bg-pen text-white text-[13.5px] font-semibold hover:bg-pen-soft">Try again</button>
+                          <button onClick={() => handleRetry()} className="h-9 px-3.5 rounded-full bg-pen text-on-pen text-[13.5px] font-semibold hover:bg-pen-soft">Try again</button>
                           <button onClick={() => setShowReplyErrorWhy(true)} className="h-9 px-3 rounded-full border border-line-strong bg-raised text-[13.5px] text-fg hover:bg-sunken">Why?</button>
                         </span>
                       </div>
@@ -4587,7 +4596,7 @@ if (modelsResult.models.length > 0) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={member.avatar} alt="" className="w-11 h-11 rounded-full object-cover flex-shrink-0" />
                     ) : (
-                      <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white" style={{ background: speakerColor(member.name, selectedCharacter.name) }}>
+                      <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white" style={{ background: speakerSolid(member.name, selectedCharacter.name) }}>
                         {member.name.charAt(0).toUpperCase()}
                       </span>
                     )}
@@ -4621,7 +4630,7 @@ if (modelsResult.models.length > 0) {
               )}
               {selectedPersona && (
                 <div className={`${card} p-3 flex items-center gap-3`}>
-                  <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-white bg-you">
+                  <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-on-you bg-you">
                     {selectedPersona.name.charAt(0).toUpperCase()}
                   </span>
                   <span className="flex-1 min-w-0">
@@ -4633,7 +4642,7 @@ if (modelsResult.models.length > 0) {
             </section>
             <section>
               <div className="label-mono mb-2">Story so far</div>
-              <div className={`${card} px-4 py-3 bg-[#FFFDF8]`}>
+              <div className={`${card} px-4 py-3 bg-note`}>
                 {currentConversation.summaryMemory?.trim() ? (
                   <p className="m-0 font-story text-[15px] leading-relaxed text-fg-soft whitespace-pre-wrap line-clamp-[8]">{currentConversation.summaryMemory}</p>
                 ) : (
@@ -4814,7 +4823,7 @@ if (modelsResult.models.length > 0) {
                   <button
                     key="send"
                     type="submit"
-                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-pen text-white rounded-2xl hover:bg-pen-soft transition-colors"
+                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-pen text-on-pen rounded-2xl hover:bg-pen-soft transition-colors"
                     title={input.trim() ? "Send" : "Empty: new reply or resend last"}
                     aria-label="Send"
                   >

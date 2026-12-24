@@ -267,7 +267,7 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
                     className="flex-1 min-w-0 bg-transparent font-story text-[18px] text-fg placeholder-fg-muted focus:outline-none"
                   />
                   <label className="flex items-center gap-2 text-[13px] text-fg-muted">
-                    <input type="checkbox" checked={entry.enabled} onChange={(e) => updateEntry(i, { enabled: e.target.checked })} className="w-4 h-4 accent-[#C8372D]" />
+                    <input type="checkbox" checked={entry.enabled} onChange={(e) => updateEntry(i, { enabled: e.target.checked })} className="w-4 h-4 accent-pen" />
                     On
                   </label>
                   <button onClick={() => setEntries(entries.filter((_, j) => j !== i))} className="w-9 h-9 rounded-lg flex items-center justify-center text-pen hover:bg-sunken" aria-label="Delete entry">{TRASH}</button>
@@ -284,7 +284,7 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
                   <Area value={entry.content} onChange={(v) => updateEntry(i, { content: v })} rows={3} />
                 </Field>
                 <label className="flex items-center gap-2 text-[13px] text-fg-muted">
-                  <input type="checkbox" checked={Boolean(entry.constant)} onChange={(e) => updateEntry(i, { constant: e.target.checked || undefined })} className="w-4 h-4 accent-[#C8372D]" />
+                  <input type="checkbox" checked={Boolean(entry.constant)} onChange={(e) => updateEntry(i, { constant: e.target.checked || undefined })} className="w-4 h-4 accent-pen" />
                   Always include, even without a keyword
                 </label>
               </section>

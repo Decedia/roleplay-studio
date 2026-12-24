@@ -42,9 +42,11 @@ export function splitSpeakerParts(content: string): SpeakerPart[] {
 
 const NARRATOR_NAMES = new Set(["narrator", "narration", "scene"]);
 
-// Dark enough to read as 12px labels on the paper page (4.5:1 or better).
-export const SPEAKER_COLORS = ["#B24A1C", "#1F6F6B", "#8A6A12", "#3E7C3A", "#A3376A", "#7A5230"];
-export const YOU_COLOR = "#2F5BD3";
+// Solid fills behind white initials; the same in every theme.
+export const SPEAKER_SOLID = ["#B24A1C", "#1F6F6B", "#8A6A12", "#3E7C3A", "#A3376A", "#7A5230"];
+// Text colours: --speaker-n in globals.css, lighter on dark themes so labels stay readable.
+export const SPEAKER_COLORS = SPEAKER_SOLID.map((_, i) => `var(--speaker-${i + 1})`);
+export const YOU_COLOR = "var(--color-you)";
 
 /** The main character always gets the first colour; others a stable one from their name. */
 /** "Mira" in a [[Mira]] tag is the same person as the card "Mira Vance". */
@@ -54,11 +56,21 @@ function isSameCharacter(name: string, mainCharacter: string): boolean {
   return a === b || b.split(/\s+/)[0] === a;
 }
 
-export function speakerColor(name: string, mainCharacter?: string): string {
-  if (mainCharacter && isSameCharacter(name, mainCharacter)) return SPEAKER_COLORS[0];
+function speakerIndex(name: string, mainCharacter?: string): number {
+  if (mainCharacter && isSameCharacter(name, mainCharacter)) return 0;
   let hash = 0;
   for (const ch of name.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return SPEAKER_COLORS[1 + (hash % (SPEAKER_COLORS.length - 1))];
+  return 1 + (hash % (SPEAKER_SOLID.length - 1));
+}
+
+/** Text colour for a speaker (a CSS var, follows the theme). */
+export function speakerColor(name: string, mainCharacter?: string): string {
+  return SPEAKER_COLORS[speakerIndex(name, mainCharacter)];
+}
+
+/** Solid fill for a speaker's initial circle. */
+export function speakerSolid(name: string, mainCharacter?: string): string {
+  return SPEAKER_SOLID[speakerIndex(name, mainCharacter)];
 }
 
 type Block =
@@ -121,12 +133,12 @@ function renderInline(segment: TextSegment, key: number, inSpeech: boolean): Rea
     case "action":
       return <em key={key} className="text-fg-muted">{richInline(segment.content)}</em>;
     case "thought":
-      return <em key={key} className="text-[#6B4FB3]">{richInline(segment.content)}</em>;
+      return <em key={key} className="text-aside">{richInline(segment.content)}</em>;
     case "bold":
       return <strong key={key} className="font-semibold text-fg">{richInline(segment.content)}</strong>;
     case "sfx":
       return (
-        <span key={key} className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-pen border border-[#EBC3BE] rounded-md px-1.5 py-0.5 align-[2px] not-italic">
+        <span key={key} className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-pen border border-pen-line rounded-md px-1.5 py-0.5 align-[2px] not-italic">
           {segment.content}
         </span>
       );
@@ -182,7 +194,7 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
   return (
     <div
       className="self-start max-w-[88%] rounded-[4px_18px_18px_18px] px-3.5 py-2 text-[18px] leading-[1.45] text-fg whitespace-pre-wrap break-words"
-      style={{ background: `${color}1F` }}
+      style={{ background: `color-mix(in oklab, ${color} 12%, transparent)` }}
     >
       {name && <div className="font-sans text-[12px] font-semibold mb-0.5" style={{ color }}>{name}</div>}
       {richInline(text)}
@@ -195,7 +207,7 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
 function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
   const blocks = scriptBlocks(content);
   return (
-    <div className="self-end max-w-[88%] rounded-[18px_4px_18px_18px] px-3.5 py-2 bg-you text-white text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
+    <div className="self-end max-w-[88%] rounded-[18px_4px_18px_18px] px-3.5 py-2 bg-you text-on-you text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
       {blocks.map((block, i) =>
         block.kind === "block" ? (
           block.segment.type === "html" ? (
@@ -207,7 +219,7 @@ function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
           <p key={i} className="m-0 whitespace-pre-wrap">
             {block.segments.map((s, k) =>
               s.type === "dialogue" ? <span key={k}>&ldquo;{richInline(s.content)}&rdquo;</span>
-              : s.type === "action" || s.type === "thought" ? <em key={k} className="text-white/85">{richInline(s.content)}</em>
+              : s.type === "action" || s.type === "thought" ? <em key={k} className="text-on-you/85">{richInline(s.content)}</em>
               : s.type === "bold" ? <strong key={k}>{s.content}</strong>
               : s.type === "html" ? <SafeHtml key={k} html={s.content} />
               : <span key={k}>{s.content}</span>
@@ -267,7 +279,7 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
   const line = (segments: TextSegment[], key: string, quiet: boolean, pen: ReactNode) => (
     <p
       key={key}
-      className={`m-0 whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] text-fg-muted" : "text-[17px] leading-[1.6] text-[#2A2A30]"}`}
+      className={`m-0 whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] text-fg-muted" : "text-[17px] leading-[1.6] text-ink"}`}
     >
       {segments.map((s, k) => renderInline(s, k, false))}
       {pen}
@@ -278,7 +290,7 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
     <div className="flex flex-col gap-3 font-story">
       {parts.map((part, partIndex) => {
         const name = nameOf(part, speaker);
-        const color = name ? speakerColor(name, mainCharacter) : "#6B6B75";
+        const color = name ? speakerColor(name, mainCharacter) : "var(--color-fg-muted)";
         const blocks = blocksByPart[partIndex];
         return (
           <Fragment key={partIndex}>

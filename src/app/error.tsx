@@ -30,7 +30,7 @@ export default function Error({
         <p className="text-sm text-fg-muted mb-4">{error.message}</p>
         <button
           onClick={reset}
-          className="px-4 py-2 bg-pen text-white rounded-lg hover:bg-pen-soft transition-colors"
+          className="px-4 py-2 bg-pen text-on-pen rounded-lg hover:bg-pen-soft transition-colors"
         >
           Try again
         </button>

@@ -271,7 +271,7 @@ export function ConnectionPage(props: ConnectionPageProps) {
                 <span className="block text-[15px] font-medium text-fg truncate">{model?.name || shortId || "Choose a model"}</span>
                 {modelId && <span className="block font-mono text-[11px] text-fg-muted truncate">{modelId}</span>}
               </span>
-              {modelId && isFree(modelId, model) && <span className="font-mono text-[10px] font-semibold text-ok bg-[#E9F5EE] px-1.5 py-0.5 rounded">FREE</span>}
+              {modelId && isFree(modelId, model) && <span className="font-mono text-[10px] font-semibold text-ok bg-ok-tint px-1.5 py-0.5 rounded">FREE</span>}
               <Chevron />
             </button>
             {editing === "open-router" && (

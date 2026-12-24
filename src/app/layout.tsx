@@ -3,6 +3,7 @@ import { ThemeProvider } from "next-themes";
 import DebugInitializer from "@/components/DebugInitializer";
 import localFont from "next/font/local";
 import "./globals.css";
+import { THEME_IDS, THEME_STORAGE_KEY, accentBootScript } from "@/lib/theme";
 
 // Self-hosted so builds never depend on fetching Google Fonts.
 const newsreader = localFont({
@@ -39,16 +40,20 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${newsreader.variable} ${inter.variable} ${plexMono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: accentBootScript() }} />
+      </head>
       <body
         className="antialiased font-sans bg-page"
         style={{ fontFamily: 'var(--font-sans)' }}
       >
         <ThemeProvider
           attribute="class"
+          themes={THEME_IDS}
           defaultTheme="light"
-          enableSystem={false}
-          disableTransitionOnChange={false}
-          storageKey="theme-preference"
+          enableSystem
+          disableTransitionOnChange
+          storageKey={THEME_STORAGE_KEY}
         >
           <DebugInitializer />
           {children}

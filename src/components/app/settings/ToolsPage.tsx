@@ -52,9 +52,9 @@ export function ToolsPage({ onBack, tags, lastPayload, onClearPayload }: ToolsPa
           ) : (
             <div className="flex flex-col gap-2">
               {logs.slice().reverse().map((log, i) => (
-                <Card key={`${log.timestamp}-${i}`} className={`p-3 ${log.level === "error" ? "border-[#EBC3BE] bg-pen-tint" : log.level === "warn" ? "border-[#F0D9A0] bg-[#FFF6E0]" : ""}`}>
+                <Card key={`${log.timestamp}-${i}`} className={`p-3 ${log.level === "error" ? "border-pen-line bg-pen-tint" : log.level === "warn" ? "border-warn-line bg-warn-tint" : ""}`}>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className={`font-mono text-[11px] font-semibold uppercase ${log.level === "error" ? "text-pen" : log.level === "warn" ? "text-[#8A5A00]" : "text-fg-muted"}`}>{log.level}</span>
+                    <span className={`font-mono text-[11px] font-semibold uppercase ${log.level === "error" ? "text-pen" : log.level === "warn" ? "text-warn-strong" : "text-fg-muted"}`}>{log.level}</span>
                     <span className="font-mono text-[11px] text-fg-muted">{new Date(log.timestamp).toLocaleTimeString()}</span>
                   </div>
                   <p className="m-0 font-mono text-[12px] leading-relaxed text-fg-soft whitespace-pre-wrap break-words">{log.args.join("\n")}</p>
