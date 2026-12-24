@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { ThemeProvider } from "next-themes";
 import DebugInitializer from "@/components/DebugInitializer";
+import ThemeRuntime from "@/components/ThemeRuntime";
+import { themeVarsBootScript } from "@/lib/theme-store";
 import localFont from "next/font/local";
 import "./globals.css";
 import { THEME_IDS, THEME_STORAGE_KEY, accentBootScript } from "@/lib/theme";
@@ -42,6 +44,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning className={`${newsreader.variable} ${inter.variable} ${plexMono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: accentBootScript() }} />
+        <script dangerouslySetInnerHTML={{ __html: themeVarsBootScript }} />
       </head>
       <body
         className="antialiased font-sans bg-page"
@@ -56,6 +59,7 @@ export default function RootLayout({
           storageKey={THEME_STORAGE_KEY}
         >
           <DebugInitializer />
+          <ThemeRuntime />
           {children}
         </ThemeProvider>
       </body>
