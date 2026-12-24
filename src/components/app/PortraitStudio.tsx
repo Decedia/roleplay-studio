@@ -21,6 +21,8 @@ import {
   type ImageSettings,
   type ImageStyle,
 } from "@/lib/image-gen";
+import { clearPortraitJob, startPortraitJob, stopPortraitJob, usePortraitJob } from "@/lib/portrait-jobs";
+import { markActivitySeen } from "@/lib/activity";
 
 /** What the portrait studio needs from the app; built in Chat.tsx. */
 export interface PortraitTools {
@@ -32,7 +34,7 @@ export interface PortraitTools {
   setKey: (service: ImageService, patch: { apiKey?: string; accountId?: string }) => void;
   /** Turns the description into looks with the chat model. Absent when no chat model is set. */
   writeLooks?: (name: string, description: string, signal: AbortSignal) => Promise<string>;
-  draw: (style: ImageStyle, looks: string, signal: AbortSignal, onStatus: (status: string) => void) => Promise<string[]>;
+  draw: (style: ImageStyle, looks: string, signal: AbortSignal, onStatus: (status: string) => void, onJobId: (id: string) => void) => Promise<string[]>;
   test: (service: ImageService) => Promise<string>;
 }
 
@@ -81,8 +83,13 @@ function Segment<T extends string>({ label, value, options, onChange }: { label:
 
 const speedText = (seconds: number | null) => (seconds === null ? "speed ?" : `~${seconds} s`);
 
-/** Full-screen page for drawing a character's portrait: looks, style, who draws it, then pick one. */
-export function PortraitStudio({ name, description, tools, onUse, onClose }: {
+/**
+ * Full-screen page for drawing a character's portrait: looks, style, who
+ * draws it, then pick one. The drawing itself is a background job
+ * (portrait-jobs.ts): closing the page doesn't stop it.
+ */
+export function PortraitStudio({ characterId, name, description, tools, onUse, onClose }: {
+  characterId: string;
   name: string;
   description: string;
   tools: PortraitTools;
@@ -94,9 +101,11 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
   const canWrite = !!tools.writeLooks && settings.writeLooks;
   const [looks, setLooks] = useState(() => (canWrite ? "" : description.trim().slice(0, 600)));
   const [writing, setWriting] = useState(false);
-  const [status, setStatus] = useState("");
-  const [drawing, setDrawing] = useState(false);
-  const [images, setImages] = useState<string[]>([]);
+  const [wrote, setWrote] = useState(false);
+  const job = usePortraitJob(characterId);
+  const drawing = job?.state === "running";
+  const status = drawing ? job.status : "";
+  const images = useMemo(() => (job?.state === "done" ? job.images : []), [job]);
   const [picked, setPicked] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,6 +126,7 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
     setError(null);
     try {
       setLooks(await writeLooks(name, description, controller.signal));
+      setWrote(true);
     } catch (e) {
       if (controller.signal.aborted) return;
       setError(`Couldn't write the looks: ${e instanceof Error ? e.message : String(e)}. Write them yourself, or try again.`);
@@ -172,35 +182,25 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
   const onlyChosen = settings.hordeOnlyChosen && settings.hordeWorkers.length > 0;
   const chosenModel = onlyChosen && chosenLive.length ? pickModelForWorkers(settings.style, chosenLive) : null;
 
-  const draw = async () => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setDrawing(true);
+  // Pictures that finished while you're here count as seen; show them.
+  const ready = job?.state === "done";
+  useEffect(() => {
+    if (!ready) return;
+    markActivitySeen((a) => a.target.view === "portrait" && a.target.characterId === characterId);
+    const timer = window.setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    return () => window.clearTimeout(timer);
+  }, [ready, characterId]);
+
+  const draw = () => {
     setError(null);
-    setImages([]);
     setPicked(0);
-    try {
-      const result = await tools.draw(settings.style, looks, controller.signal, setStatus);
-      if (!controller.signal.aborted) {
-        setImages(result);
-        window.setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-      }
-    } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (abortRef.current === controller) {
-        setDrawing(false);
-        setStatus("");
-      }
-    }
+    const { style, count } = settings;
+    startPortraitJob(characterId, name, count, `${STYLE_NAMES[style]} · ${SERVICE_SHORT_NAMES[service]} · starting…`, (signal, onStatus, onJobId) =>
+      tools.draw(style, looks, signal, onStatus, onJobId)
+    );
   };
 
-  const stop = () => {
-    abortRef.current?.abort();
-    setDrawing(false);
-    setStatus("");
-  };
+  const stop = () => stopPortraitJob(characterId);
 
   const use = async () => {
     const chosen = images[picked];
@@ -208,6 +208,7 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
     setSaving(true);
     try {
       onUse(await toAvatar(chosen));
+      clearPortraitJob(characterId);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -274,7 +275,7 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
               className="w-full rounded-xl border border-line-strong bg-raised px-3 py-2.5 text-[14px] leading-relaxed text-fg placeholder-fg-muted resize-y focus:outline-none focus:border-you disabled:opacity-70"
             />
             <div className="flex items-center gap-2 mt-1.5 text-[12px] text-fg-muted">
-              <span className="flex-1">{writing ? "Your chat model is writing this…" : tools.writeLooks ? "Written by your chat model from the description. Edit freely." : "From the description. Edit freely."}</span>
+              <span className="flex-1">{writing ? "Your chat model is writing this…" : wrote ? "Written by your chat model from the description. Edit freely." : "From the description. Edit freely."}</span>
               {tools.writeLooks && (
                 <button onClick={() => void write()} disabled={writing || drawing} className="text-pen font-semibold text-[12.5px] py-2 disabled:opacity-50">Write again</button>
               )}
@@ -404,7 +405,7 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
           />
         </section>
 
-        {error && <p role="alert" className="m-0 text-[13px] leading-snug text-pen">{error}</p>}
+        {(error || job?.state === "failed") && <p role="alert" className="m-0 text-[13px] leading-snug text-pen">{error ?? job?.error}</p>}
 
         {images.length > 0 && (
           <section ref={resultsRef} className="scroll-mt-20">
@@ -436,15 +437,16 @@ export function PortraitStudio({ name, description, tools, onUse, onClose }: {
       <div className="fixed left-0 right-0 bottom-0 z-10 bg-page/95 backdrop-blur border-t border-line pt-2.5">
         <div className="mx-auto max-w-[640px] px-5 pb-5">
           <p className={`m-0 mb-2 text-center text-[12px] ${missing && !drawing ? "text-pen" : "text-fg-muted"}`} aria-live="polite">{footNote}</p>
+          {drawing && <p className="m-0 -mt-1 mb-2 text-center text-[11.5px] text-fg-muted">You can leave this page. The bell tells you when it&apos;s done.</p>}
           {drawing ? (
             <button onClick={stop} className="btn-quiet w-full h-[50px] text-[15px]">Stop</button>
           ) : images.length > 0 ? (
             <div className="flex gap-2">
-              <button onClick={() => void draw()} disabled={!!missing} className="btn-quiet flex-1 h-[50px]">Draw again</button>
+              <button onClick={draw} disabled={!!missing} className="btn-quiet flex-1 h-[50px]">Draw again</button>
               <button onClick={() => void use()} disabled={saving} className="btn-pen flex-[2] h-[50px] text-[15px]">{saving ? "Saving…" : "Use this picture"}</button>
             </div>
           ) : (
-            <button onClick={() => void draw()} disabled={writing || !looks.trim() || !!missing} className="btn-pen w-full h-[50px] text-[15px]">
+            <button onClick={draw} disabled={writing || !looks.trim() || !!missing} className="btn-pen w-full h-[50px] text-[15px]">
               Draw {settings.count === 1 ? "a picture" : `${settings.count} pictures`}
             </button>
           )}

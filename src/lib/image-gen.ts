@@ -106,6 +106,8 @@ export interface DrawOptions {
   signal?: AbortSignal;
   /** Queue or progress text while waiting; "" clears it. */
   onStatus?: (status: string) => void;
+  /** AI Horde: called with the job id once it is queued, so the job can be picked up after a reload. */
+  onJobId?: (id: string) => void;
 }
 
 /** Draws settings.count pictures; resolves to data URLs. Throws a readable error. */
@@ -243,7 +245,7 @@ const MAX_WAIT_MS = 10 * 60 * 1000;
 
 const ordinal = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? `${n}st` : n % 10 === 2 && n % 100 !== 12 ? `${n}nd` : n % 10 === 3 && n % 100 !== 13 ? `${n}rd` : `${n}th`);
 
-async function drawWithHorde({ settings, style, looks, keys, signal, onStatus }: DrawOptions): Promise<string[]> {
+async function drawWithHorde({ settings, style, looks, keys, signal, onStatus, onJobId }: DrawOptions): Promise<string[]> {
   const apiKey = keys.hordeKey || undefined;
   let model: string | null = null;
   let workerIds: string[] | undefined;
@@ -288,27 +290,41 @@ async function drawWithHorde({ settings, style, looks, keys, signal, onStatus }:
     signal
   );
   if (!id) throw new Error("AI Horde didn't return a job id");
+  onJobId?.(id);
+  return waitForHordeJob(id, { apiKey, count: settings.count, chosenPainters: !!workerIds, signal, onStatus });
+}
 
+/**
+ * Polls a queued AI Horde job until it is done, then fetches the pictures.
+ * Also used to pick a job up again after a reload.
+ */
+export async function waitForHordeJob(
+  id: string,
+  { apiKey, count, chosenPainters = false, signal, onStatus }: { apiKey?: string; count: number; chosenPainters?: boolean; signal?: AbortSignal; onStatus?: (status: string) => void }
+): Promise<string[]> {
   const cancel = () => {
     hordeCall({ action: "image-cancel", apiKey, id }).catch(() => {});
   };
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     const started = Date.now();
+    let first = true;
     while (Date.now() - started < MAX_WAIT_MS) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      if (!first) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      first = false;
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       let check: Record<string, any>;
       try {
         check = await hordeCall({ action: "image-check", apiKey, id }, signal);
       } catch (error) {
         if (signal?.aborted) throw error;
+        if (error instanceof Error && /not found|404/i.test(error.message)) throw new Error("AI Horde no longer has this job. Draw again.");
         continue;
       }
       if (check.faulted) throw new Error("An AI Horde painter failed on this job. Try again.");
       if (check.is_possible === false) {
         cancel();
-        throw new Error(workerIds ? "Your chosen painters can't take this job. Choose others, or switch to Any painter." : "No AI Horde painter can take this job right now. Try another style or service.");
+        throw new Error(chosenPainters ? "Your chosen painters can't take this job. Choose others, or switch to Any painter." : "No AI Horde painter can take this job right now. Try another style or service.");
       }
       if (check.done) break;
       const wait = Number(check.wait_time) || 0;
@@ -316,7 +332,7 @@ async function drawWithHorde({ settings, style, looks, keys, signal, onStatus }:
       const done = Number(check.finished) || 0;
       onStatus?.(
         check.processing > 0 || done > 0
-          ? `Painting… ${done} of ${settings.count} done${wait ? ` · about ${wait} s` : ""}`
+          ? `Painting… ${done} of ${count} done${wait ? ` · about ${wait} s` : ""}`
           : `${place > 0 ? `${ordinal(place)} in line` : "Waiting for a painter"}${wait ? ` · about ${wait} s` : ""}`
       );
     }

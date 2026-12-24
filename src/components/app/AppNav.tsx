@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ActivityBell } from "./Activity";
 
 export type MainTab = "stories" | "cast" | "maker" | "settings";
 
@@ -49,6 +50,7 @@ export function TopBar({ active, onTab, onNewScene, modelLabel, connected, onMod
       </nav>
       <div className="flex-1" />
       <ModelChip label={modelLabel} connected={connected} onClick={onModel} />
+      <ActivityBell />
       <button onClick={onNewScene} className="btn-pen h-10 px-5 text-[15px] gap-2">
         {PLUS}
         New scene
