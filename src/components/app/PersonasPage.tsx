@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Persona } from "@/lib/types";
 import { Avatar } from "./Avatar";
+import { SettingsPage } from "./settings/ui";
 
 const field = "w-full rounded-xl border border-line-strong bg-raised px-3.5 py-3 text-[15px] leading-relaxed text-fg placeholder-fg-muted focus:outline-none focus:border-you";
 
@@ -64,13 +65,7 @@ export function PersonasPage({ personas, onBack, onAdd, onUpdate, onDelete, onSt
   const [formKey, setFormKey] = useState(0);
 
   return (
-    <div className="mx-auto w-full max-w-[640px] px-5 pt-2 lg:pt-8 pb-28 lg:pb-12 flex flex-col gap-4">
-      <header className="flex items-center gap-1 -ml-2">
-        <button onClick={onBack} className="w-11 h-11 rounded-xl flex items-center justify-center text-fg-soft hover:bg-sunken" aria-label="Back to settings">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6" /></svg>
-        </button>
-        <h1 className="m-0 font-story text-[28px] font-medium text-fg">You</h1>
-      </header>
+    <SettingsPage title="You" onBack={onBack}>
       <p className="m-0 text-[15px] text-fg-soft">Personas are who you play. Characters see this description, so they react to you.</p>
 
       {personas.map((p) =>
@@ -116,6 +111,6 @@ export function PersonasPage({ personas, onBack, onAdd, onUpdate, onDelete, onSt
           }}
         />
       </section>
-    </div>
+    </SettingsPage>
   );
 }

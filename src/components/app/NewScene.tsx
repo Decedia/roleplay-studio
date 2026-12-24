@@ -69,13 +69,16 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
   const canStart = Boolean(character && persona);
 
   return (
-    <div className="mx-auto w-full max-w-[760px] px-5 pb-32 lg:pb-16 pt-2 lg:pt-8 flex flex-col gap-7">
-      <header className="flex items-center gap-1 -ml-2">
+    <div className="min-h-full flex flex-col">
+      <header className="sticky top-0 z-40 bg-page/95 backdrop-blur border-b border-line">
+      <div className="mx-auto max-w-[760px] px-3 h-[60px] flex items-center gap-1">
         <button onClick={onBack} className="w-11 h-11 rounded-xl flex items-center justify-center text-fg-soft hover:bg-sunken" aria-label="Back to stories">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6" /></svg>
         </button>
-        <h1 className="m-0 font-story text-[28px] font-medium text-fg">New scene</h1>
-      </header>
+        <h1 className="m-0 font-story text-[24px] font-medium text-fg">New scene</h1>
+      </div>
+    </header>
+    <div className="mx-auto w-full max-w-[760px] px-5 pb-32 lg:pb-16 pt-5 flex flex-col gap-7">
 
       <section className="flex flex-col gap-3" aria-labelledby="ns-who">
         <div className="flex items-baseline justify-between">
@@ -209,6 +212,7 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
           Start scene
         </button>
       </div>
+    </div>
     </div>
   );
 }
