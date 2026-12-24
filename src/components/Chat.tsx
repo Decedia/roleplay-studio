@@ -72,7 +72,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 
 import { loadConversations as loadConversationsFromDB, saveConversation as saveConversationToDB, deleteConversation as deleteConversationFromDB, clearConversations, migrateConversationsFromLocalStorage } from "@/lib/conversationStorage";
 import { extractErrorMessage } from "@/lib/errorUtils";
-import { REPLY_LENGTH_CAPS, limitsForModel, type ReplyLength } from "@/lib/token-limits";
+import { REPLY_LENGTH_CAPS, autoMaxTokens, limitsForModel, type ReplyLength } from "@/lib/token-limits";
+import { cardStart, findCard, joinContinuation } from "@/lib/card-json";
 
 // Default generator system prompt for SillyTavern character creation.
 // The generator interviews the user first and only writes the character card
@@ -118,6 +119,11 @@ Describing an idea is NOT a request to generate. "A grumpy elf blacksmith", "I w
 }
 \`\`\`
 
+## JSON rules
+- Valid JSON only: double quotes, no trailing commas, no comments.
+- Inside strings write line breaks as \\n and quotes as \\". Never put a raw line break inside a string.
+- Keep the field order above, so the most important fields come first.
+
 ## Required fields
 - **name**, **description** and **first_mes** are required.
 - **alternate_greetings**: 2 to 4 alternative greetings (recommended).
@@ -132,8 +138,9 @@ Describing an idea is NOT a request to generate. "A grumpy elf blacksmith", "I w
 - Write a first message that sets the scene and gives the user something to respond to.
 - Keep the scenario open-ended.`;
 
-// The previous default. Saved settings that still hold it unchanged are moved
-// to the new default when they load.
+// Earlier defaults. Saved settings that still hold one unchanged are moved to
+// the current default when they load.
+const LEGACY_GENERATOR_SYSTEM_PROMPT_V2 = DEFAULT_GENERATOR_SYSTEM_PROMPT.replace(/## JSON rules\n[\s\S]*?\n\n(?=## Required fields)/, "");
 const LEGACY_GENERATOR_SYSTEM_PROMPT = `You are a character creator for roleplay. Your task is to help users create detailed, interesting characters for roleplay based on their descriptions.
 
 ## Output Format
@@ -440,7 +447,7 @@ const DEFAULT_INSTRUCTION_PRESET: InstructionPreset = {
 const normalizeInstructions = (raw: Record<string, unknown>): GlobalInstructions => {
   const { formattingPrompt: _f, jailbreakInstructions, enableJailbreak, customInstructions: _c, systemPrompt: _s, postHistoryInstructions: _p, ...rest } = raw;
   const parsed = { ...rest } as Partial<GlobalInstructions>;
-  if (parsed.generatorDefaultInstructions === LEGACY_GENERATOR_SYSTEM_PROMPT) delete parsed.generatorDefaultInstructions;
+  if (parsed.generatorDefaultInstructions === LEGACY_GENERATOR_SYSTEM_PROMPT || parsed.generatorDefaultInstructions === LEGACY_GENERATOR_SYSTEM_PROMPT_V2) delete parsed.generatorDefaultInstructions;
   const instructions = upgradeDefaultInstructions(Array.isArray(parsed.instructions) ? parsed.instructions : []) ?? [];
   if (enableJailbreak === true && typeof jailbreakInstructions === "string" && jailbreakInstructions.trim()) {
     instructions.push({
@@ -525,25 +532,17 @@ const estimateTokens = (text: string): number => {
   return Math.ceil(text.length / 4);
 };
 
-// Splits a generator reply into its text and the character card code block.
-// `hasCard` is true when a code block parses as a character (has a name).
-const splitGeneratorReply = (content: string): { text: string; hasCard: boolean } => {
-  const blocks = [...content.matchAll(/```(\w*)\n?([\s\S]*?)```/g)].reverse();
-  for (const block of blocks) {
-    try {
-      const parsed = JSON.parse(block[2].trim());
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const data = normalizeCharacterCard(parsed as Record<string, unknown>);
-        if (typeof data.name === "string" && data.name.trim()) {
-          return { text: content.replace(block[0], "").trim(), hasCard: true };
-        }
-      }
-    } catch {
-      // not JSON, keep looking
-    }
-  }
-  return { text: content, hasCard: false };
+// Splits a generator reply into its text and the character card. `complete` is
+// false when the reply was cut off before the card's JSON closed.
+const splitGeneratorReply = (content: string): { text: string; hasCard: boolean; complete: boolean } => {
+  const card = findCard(content);
+  if (!card) return { text: content, hasCard: false, complete: false };
+  return { text: card.text, hasCard: true, complete: card.complete };
 };
+
+/** Sent when a card was cut off: the model picks up mid-JSON. */
+const CONTINUE_CARD_INSTRUCTION =
+  "Your last reply was cut off in the middle of the character card JSON. Continue EXACTLY where it stopped, starting with the very next character. Do not repeat anything, do not restart the card, and add no other text. Finish the JSON and close the code block.";
 
 // Extract character fields from AI generator text or JSON
 const extractCharacterFieldsFromContent = (content: string): {
@@ -561,6 +560,8 @@ const extractCharacterFieldsFromContent = (content: string): {
   const result: ReturnType<typeof extractCharacterFieldsFromContent> = {};
 
   const tryParseJson = (text: string): Record<string, unknown> | null => {
+    const card = findCard(text);
+    if (card) return card.data;
     const codeBlockMatches = [...text.matchAll(/```(\w*)\n?([\s\S]*?)```/g)].reverse();
     for (const match of codeBlockMatches) {
       try {
@@ -790,6 +791,10 @@ function extractAllTags(content: string): Array<{ tagName: string; content: stri
 
 // Auto-format response: add newline between formatted sections (*action* "dialogue")
 function formatResponse(content: string): string {
+  // Code blocks (like a character card's JSON) are left exactly as written.
+  if (content.includes("```")) {
+    return content.split(/(```[\s\S]*?(?:```|$))/).map((part) => (part.startsWith("```") ? part : formatResponse(part))).join("");
+  }
   // Pattern: *text* immediately followed by "text" (or vice versa) without newline
   // Also handles: "text" immediately followed by *text*
   
@@ -1145,22 +1150,23 @@ export default function Chat() {
     };
   };
 
-  // `edited` passes the messages right after an edit, before React has
-  // applied the edit to currentGeneratorSession.
-  const handleGeneratorRetryFromIndex = async (userMessageIndex: number, edited?: GeneratorConversation["messages"]) => {
-    if (!currentGeneratorSession || isGeneratorLoading) return;
-    const messages = edited ?? currentGeneratorSession.messages;
-    const retryMessages = messages.slice(0, userMessageIndex + 1);
-    const sessionId = currentGeneratorSession.id;
-    const job = startMakerJob(currentGeneratorSession);
+  /**
+   * Runs the Maker on `base` (ending with the user's message) and saves the reply.
+   * A card cut off by the length limit is continued automatically, up to twice.
+   * `continueFrom` skips the first request and only finishes that cut-off reply.
+   */
+  const runMaker = async (session: GeneratorConversation, base: GeneratorConversation["messages"], continueFrom?: string) => {
+    const sessionId = session.id;
+    const job = startMakerJob(session);
     setIsGeneratorLoading(true);
-    setGeneratorStreamingContent("");
-    generatorAbortControllerRef.current = new AbortController();
+    setGeneratorStreamingContent(continueFrom ?? "");
+    const controller = new AbortController();
+    generatorAbortControllerRef.current = controller;
 
     try {
       const currentConfig = providerConfigs[activeProvider];
       const activeProfile = currentConfig.profiles.find(p => p.id === currentConfig.activeProfileId);
-      if (!activeProfile) throw new Error("No active provider profile selected.");
+      if (!activeProfile) throw new Error("No active provider profile selected. Please configure a provider in settings.");
 
       const profileConfig = {
         ...currentConfig,
@@ -1171,74 +1177,102 @@ export default function Chat() {
         vertexLocation: activeProfile?.vertexLocation,
         selectedModel: globalSettings.modelId || activeProfile?.selectedModel,
       };
+      // A full card with greetings runs to a few thousand tokens: the story's
+      // reply length is too small for it, so the Maker gets the long cap.
+      const model = providerModels[activeProvider]?.find(m => m.id === profileConfig.selectedModel);
+      const maxTokens = Math.max(globalSettings.maxTokens, autoMaxTokens(model, "long"));
 
+      const systemPrompt = globalInstructions.generatorDefaultInstructions || DEFAULT_GENERATOR_SYSTEM_PROMPT;
+      const history = truncateMessagesToContext(base, globalSettings.maxContextTokens, estimateTokens(systemPrompt));
       const apiMessages: Message[] = [
-        { role: "system", content: globalInstructions.generatorDefaultInstructions || DEFAULT_GENERATOR_SYSTEM_PROMPT },
-        ...retryMessages.map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
+        { role: "system", content: systemPrompt },
+        ...history.map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
       ];
 
-      await streamChatMessage(
-        apiMessages,
-        profileConfig,
-        {
-          temperature: globalSettings.temperature,
-          maxTokens: globalSettings.maxTokens,
-          topP: globalSettings.topP,
-          topK: globalSettings.topK,
-          systemPrompt: "",
-          enableThinking: globalSettings.enableThinking,
-          thinkingLevel: globalSettings.thinkingLevel,
-          thinkingBudget: globalSettings.thinkingBudget,
-          abortController: generatorAbortControllerRef.current ?? undefined,
-        },
-        (chunk) => {
-          if (chunk.error) {
-            if (!wasStopped()) {
-              setError(extractErrorMessage(chunk.error));
-              job.fail(extractErrorMessage(chunk.error));
-            }
-            setIsGeneratorLoading(false);
-            return;
-          }
-          if (chunk.content !== undefined) {
-            setGeneratorStreamingContent(chunk.content);
-          }
-          if (chunk.done) {
-            if (!chunk.content?.trim()) {
-              if (!wasStopped()) {
-                setError(EMPTY_REPLY_ERROR);
-                job.fail(EMPTY_REPLY_ERROR);
+      const ask = (messages: Message[], show: (text: string) => void) =>
+        new Promise<string>((resolve, reject) => {
+          let text = "";
+          streamChatMessage(
+            messages,
+            profileConfig,
+            {
+              temperature: globalSettings.temperature,
+              maxTokens,
+              topP: globalSettings.topP,
+              topK: globalSettings.topK,
+              systemPrompt: "",
+              enableThinking: globalSettings.enableThinking,
+              thinkingLevel: globalSettings.thinkingLevel,
+              thinkingBudget: globalSettings.thinkingBudget,
+              abortController: controller,
+            },
+            (chunk) => {
+              if (chunk.error) return reject(new Error(extractErrorMessage(chunk.error)));
+              if (chunk.content !== undefined) {
+                text = chunk.content;
+                show(text);
               }
-              setGeneratorStreamingContent("");
-              setIsGeneratorLoading(false);
-              return;
+              if (chunk.done) resolve(text);
             }
-            const formattedContent = formatResponse(chunk.content || "");
-            const finalMessages = [...retryMessages, { role: "assistant" as const, content: formattedContent }];
-            // Saved to the idea it was asked in, even if another one is open now.
-            setCurrentGeneratorSession(prev => prev && prev.id === sessionId ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : prev);
-            setGeneratorSessions(prev => prev.map(s => s.id === sessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
-            job.done(formattedContent);
-            setGeneratorStreamingContent("");
-            setIsGeneratorLoading(false);
-          }
+          ).then(() => resolve(text), reject);
+        });
+
+      let content = continueFrom ?? (await ask(apiMessages, setGeneratorStreamingContent));
+      for (let tries = 0; tries < 2 && !controller.signal.aborted; tries++) {
+        const card = findCard(content);
+        if (!card || card.complete) break;
+        const sofar = content;
+        const more = await ask(
+          [...apiMessages, { role: "assistant", content: sofar }, { role: "user", content: CONTINUE_CARD_INSTRUCTION }],
+          (text) => setGeneratorStreamingContent(joinContinuation(sofar, text))
+        );
+        if (!more.trim()) break;
+        content = joinContinuation(sofar, more);
+      }
+
+      if (!content.trim()) {
+        if (!wasStopped()) {
+          setError(EMPTY_REPLY_ERROR);
+          job.fail(EMPTY_REPLY_ERROR);
         }
-      );
+        return;
+      }
+      const finalMessages = [...base, { role: "assistant" as const, content }];
+      // Saved to the idea it was asked in, even if another one is open now.
+      setCurrentGeneratorSession(prev => prev && prev.id === sessionId ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : prev);
+      setGeneratorSessions(prev => prev.map(s => s.id === sessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
+      job.done(content);
     } catch (err) {
-      console.error("Generator retry error:", err);
+      console.error("Maker error:", err);
       if (!wasStopped()) {
         setError(extractErrorMessage(err));
         job.fail(extractErrorMessage(err));
       }
+    } finally {
       setIsGeneratorLoading(false);
       setGeneratorStreamingContent("");
-    } finally {
       generatorAbortControllerRef.current = null;
       job.end();
     }
   };
 
-  // Generator chat helpers
+  // `edited` passes the messages right after an edit, before React has
+  // applied the edit to currentGeneratorSession.
+  const handleGeneratorRetryFromIndex = async (userMessageIndex: number, edited?: GeneratorConversation["messages"]) => {
+    if (!currentGeneratorSession || isGeneratorLoading) return;
+    const messages = edited ?? currentGeneratorSession.messages;
+    await runMaker(currentGeneratorSession, messages.slice(0, userMessageIndex + 1));
+  };
+
+  /** Finishes the last reply's card when it was cut off. */
+  const handleFinishCard = async () => {
+    if (!currentGeneratorSession || isGeneratorLoading) return;
+    const messages = currentGeneratorSession.messages;
+    const last = messages[messages.length - 1];
+    if (last?.role !== "assistant") return;
+    await runMaker(currentGeneratorSession, messages.slice(0, -1), last.content);
+  };
+
   const handleGeneratorRetry = async () => {
     if (!currentGeneratorSession || isGeneratorLoading) return;
     const messages = currentGeneratorSession.messages;
@@ -4085,6 +4119,14 @@ if (modelsResult.models.length > 0) {
                                                 onSave={() => handleSaveCharacterFromGenerator(message.content)}
                                               />
                                             </div>
+                                            {!generatorReply.complete && (
+                                              <div role="status" className="mt-2 rounded-xl border border-warn-line bg-warn-tint px-3.5 py-2.5 font-sans text-[14px] text-fg flex flex-wrap items-center gap-x-3 gap-y-2">
+                                                <span className="flex-1 min-w-[180px]">This card was cut off before the end. Some fields may be missing.</span>
+                                                {isLastAssistant && !isGeneratorLoading && (
+                                                  <button onClick={() => void handleFinishCard()} className="btn-pen h-9 px-3.5 text-[13.5px]">Finish the card</button>
+                                                )}
+                                              </div>
+                                            )}
                                           </>
                                         ) : (
                                           <FormattedText content={message.content} />
@@ -4149,10 +4191,10 @@ if (modelsResult.models.length > 0) {
                            <div className="flex flex-col" aria-live="polite">
                              <div className="label-mono text-pen mb-1">Maker</div>
                              <div className="w-full font-story text-[17px] leading-relaxed text-fg">
-                               {makerStream.includes("```") ? (
+                               {cardStart(makerStream) >= 0 ? (
                                  <>
-                                   {makerStream.slice(0, makerStream.indexOf("```")).trim() && (
-                                     <FormattedText content={makerStream.slice(0, makerStream.indexOf("```")).trim()} />
+                                   {makerStream.slice(0, cardStart(makerStream)).trim() && (
+                                     <FormattedText content={makerStream.slice(0, cardStart(makerStream)).trim()} />
                                    )}
                                    <p className="mt-2 text-sm text-fg-muted animate-pulse">Writing the character card…</p>
                                  </>
@@ -4201,106 +4243,7 @@ if (modelsResult.models.length > 0) {
                         setCurrentGeneratorSession({ ...currentGeneratorSession, name, messages: newMessages, updatedAt: Date.now() });
                          setGeneratorSessions(prev => prev.map(s => s.id === currentGeneratorSession.id ? { ...s, name, messages: newMessages, updatedAt: Date.now() } : s));
                          setGeneratorInput("");
-                         setGeneratorStreamingContent("");
-                         setIsGeneratorLoading(true);
-                         generatorAbortControllerRef.current = new AbortController();
-                         const sessionId = currentGeneratorSession.id;
-                         const job = startMakerJob({ ...currentGeneratorSession, name });
-                       
-                       try {
-                         // Get provider config
-                         const currentConfig = providerConfigs[activeProvider];
-                         const activeProfile = currentConfig.profiles.find(p => p.id === currentConfig.activeProfileId);
-                         
-                         if (!activeProfile) {
-                           throw new Error("No active provider profile selected. Please configure a provider in settings.");
-                         }
-                         
-                         const profileConfig = {
-                           ...currentConfig,
-                           apiKey: activeProfile?.apiKey || "",
-                           projectId: activeProfile?.projectId || "",
-                           serviceAccountJson: activeProfile?.serviceAccountJson,
-                           vertexMode: activeProfile?.vertexMode,
-                           vertexLocation: activeProfile?.vertexLocation,
-                           selectedModel: globalSettings.modelId || activeProfile?.selectedModel
-                         };
-                         
-                          // Build messages for API - convert generator messages to Message format
-                           const generatorSystemPrompt = globalInstructions.generatorDefaultInstructions || DEFAULT_GENERATOR_SYSTEM_PROMPT;
-                           const generatorSystemTokens = estimateTokens(generatorSystemPrompt);
-                           const truncatedGeneratorMessages = truncateMessagesToContext(
-                             newMessages,
-                             globalSettings.maxContextTokens,
-                             generatorSystemTokens
-                           );
-                           const apiMessages: Message[] = [
-                             { role: "system", content: generatorSystemPrompt },
-                             ...truncatedGeneratorMessages.map(m => ({ role: m.role as "user" | "assistant", content: m.content }))
-                           ];
-                         
-                         // Use streaming
-                         await streamChatMessage(
-                           apiMessages,
-                           profileConfig,
-                           {
-                             temperature: globalSettings.temperature,
-                             maxTokens: globalSettings.maxTokens,
-                             topP: globalSettings.topP,
-                             topK: globalSettings.topK,
-                             systemPrompt: "",
-                             enableThinking: globalSettings.enableThinking,
-                             thinkingLevel: globalSettings.thinkingLevel,
-                             thinkingBudget: globalSettings.thinkingBudget,
-                             abortController: generatorAbortControllerRef.current ?? undefined,
-                           },
-                           (chunk) => {
-                             if (chunk.error) {
-                               if (!wasStopped()) {
-                                 setError(extractErrorMessage(chunk.error));
-                                 job.fail(extractErrorMessage(chunk.error));
-                               }
-                               setIsGeneratorLoading(false);
-                               return;
-                             }
-                             
-                             if (chunk.content !== undefined) {
-                               setGeneratorStreamingContent(chunk.content);
-                             }
-                             
-                              if (chunk.done) {
-                                if (!chunk.content?.trim()) {
-                                  if (!wasStopped()) {
-                                    setError(EMPTY_REPLY_ERROR);
-                                    job.fail(EMPTY_REPLY_ERROR);
-                                  }
-                                  setGeneratorStreamingContent("");
-                                  setIsGeneratorLoading(false);
-                                  return;
-                                }
-                                const finalMessages = [...newMessages, { role: "assistant" as const, content: chunk.content || "" }];
-                               // Saved to the idea it was asked in, even if another one is open now.
-                               setCurrentGeneratorSession(prev => prev && prev.id === sessionId ? { ...prev, messages: finalMessages, updatedAt: Date.now() } : prev);
-                               setGeneratorSessions(prev => prev.map(s => s.id === sessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s));
-                               job.done(chunk.content || "");
-                               setGeneratorStreamingContent("");
-                               
-                                setIsGeneratorLoading(false);
-                             }
-                           }
-                         );
-                       } catch (err) {
-                         console.error("Generator error:", err);
-                         if (!wasStopped()) {
-                           setError(extractErrorMessage(err));
-                           job.fail(extractErrorMessage(err));
-                         }
-                         setIsGeneratorLoading(false);
-                         setGeneratorStreamingContent("");
-                       } finally {
-                         generatorAbortControllerRef.current = null;
-                         job.end();
-                       }
+                         await runMaker({ ...currentGeneratorSession, name, messages: newMessages }, newMessages);
                     }}
                      placeholder="Describe an idea, or answer the Maker"
                      disabled={isGeneratorLoading}
