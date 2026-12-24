@@ -185,6 +185,40 @@
   --color-warn-line: #4A3E20;
 }
 
+
+/* Bundled story/menu fonts (OFL, from Fontsource). Fetched only when a theme uses them. */
+@font-face { font-family: "Literata"; src: url("/fonts/literata-latin-wght-normal.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/fonts/literata-latin-wght-italic.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Lora"; src: url("/fonts/lora-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Lora"; src: url("/fonts/lora-latin-wght-italic.woff2") format("woff2"); font-weight: 400 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("/fonts/nunito-latin-wght-normal.woff2") format("woff2"); font-weight: 200 1000; font-style: normal; font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("/fonts/nunito-latin-wght-italic.woff2") format("woff2"); font-weight: 200 1000; font-style: italic; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-hyperlegible-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); font-weight: 500 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-hyperlegible-latin-700-italic.woff2") format("woff2"); font-weight: 500 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Courier Prime"; src: url("/fonts/courier-prime-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Courier Prime"; src: url("/fonts/courier-prime-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Courier Prime"; src: url("/fonts/courier-prime-latin-700-normal.woff2") format("woff2"); font-weight: 500 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Courier Prime"; src: url("/fonts/courier-prime-latin-700-italic.woff2") format("woff2"); font-weight: 500 700; font-style: italic; font-display: swap; }
+
+/* Story text: parts a custom theme can recolor, and the bubble styles (data-bubble on <html>). */
+@layer components {
+  .story-text { zoom: var(--story-zoom, 1); }
+  .story-dialogue { color: var(--story-dialogue, var(--color-fg)); }
+  .story-action { color: var(--story-action, var(--color-fg-muted)); }
+  .bubble { border-radius: 4px 18px 18px 18px; padding: 8px 14px; }
+  .bubble-char { background: color-mix(in oklab, var(--bubble-color, var(--spk)) var(--bubble-tint, 12%), transparent); }
+  .bubble-you { border-radius: 18px 4px 18px 18px; background: var(--color-you); color: var(--color-on-you); }
+  [data-bubble="round"] .bubble { border-radius: 20px; }
+  [data-bubble="square"] .bubble { border-radius: 6px; }
+  [data-bubble="outline"] .bubble-char { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--bubble-color, var(--spk)) 65%, transparent); }
+  [data-bubble="outline"] .bubble-you { background: transparent; color: var(--color-fg); box-shadow: inset 0 0 0 1.5px var(--color-you); }
+  [data-bubble="script"] .bubble { background: transparent; border-radius: 0; max-width: 100%; }
+  [data-bubble="script"] .bubble-char { padding: 2px 0 2px 14px; box-shadow: inset 3px 0 0 var(--bubble-color, var(--spk)); }
+  [data-bubble="script"] .bubble-you { color: var(--color-fg); padding: 2px 14px 2px 0; text-align: right; box-shadow: inset -3px 0 0 var(--color-you); }
+}
+
 /* Responsive breakpoint utilities */
 @media (min-width: 640px) {
   .sm\:container { max-width: 640px; }

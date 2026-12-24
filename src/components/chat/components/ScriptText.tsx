@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type CSSProperties, type ReactNode } from "react";
 import { parseRoleplayText, type TextSegment } from "@/lib/text-formatter";
 import { SafeHtml, richInline } from "@/lib/html-render";
 import { CollapsibleTagSection } from "./CollapsibleTagSection";
@@ -129,9 +129,9 @@ function trimEnds(segments: TextSegment[]): TextSegment[] {
 function renderInline(segment: TextSegment, key: number, inSpeech: boolean): ReactNode {
   switch (segment.type) {
     case "dialogue":
-      return <span key={key} className="text-fg">&ldquo;{richInline(segment.content)}&rdquo;</span>;
+      return <span key={key} className="story-dialogue">&ldquo;{richInline(segment.content)}&rdquo;</span>;
     case "action":
-      return <em key={key} className="text-fg-muted">{richInline(segment.content)}</em>;
+      return <em key={key} className="story-action">{richInline(segment.content)}</em>;
     case "thought":
       return <em key={key} className="text-aside">{richInline(segment.content)}</em>;
     case "bold":
@@ -193,8 +193,8 @@ function tidyLine(segments: TextSegment[]): TextSegment[] {
 function Bubble({ name, color, text, pen }: { name: string | null; color: string; text: string; pen: ReactNode }) {
   return (
     <div
-      className="self-start max-w-[88%] rounded-[4px_18px_18px_18px] px-3.5 py-2 text-[18px] leading-[1.45] text-fg whitespace-pre-wrap break-words"
-      style={{ background: `color-mix(in oklab, ${color} 12%, transparent)` }}
+      className="bubble bubble-char story-dialogue self-start max-w-[88%] text-[18px] leading-[1.45] whitespace-pre-wrap break-words"
+      style={{ "--spk": color } as CSSProperties}
     >
       {name && <div className="font-sans text-[12px] font-semibold mb-0.5" style={{ color }}>{name}</div>}
       {richInline(text)}
@@ -207,7 +207,7 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
 function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
   const blocks = scriptBlocks(content);
   return (
-    <div className="self-end max-w-[88%] rounded-[18px_4px_18px_18px] px-3.5 py-2 bg-you text-on-you text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
+    <div className="bubble bubble-you self-end max-w-[88%] text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
       {blocks.map((block, i) =>
         block.kind === "block" ? (
           block.segment.type === "html" ? (
@@ -219,7 +219,7 @@ function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
           <p key={i} className="m-0 whitespace-pre-wrap">
             {block.segments.map((s, k) =>
               s.type === "dialogue" ? <span key={k}>&ldquo;{richInline(s.content)}&rdquo;</span>
-              : s.type === "action" || s.type === "thought" ? <em key={k} className="text-on-you/85">{richInline(s.content)}</em>
+              : s.type === "action" || s.type === "thought" ? <em key={k} className="opacity-85">{richInline(s.content)}</em>
               : s.type === "bold" ? <strong key={k}>{s.content}</strong>
               : s.type === "html" ? <SafeHtml key={k} html={s.content} />
               : <span key={k}>{s.content}</span>
@@ -270,7 +270,7 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
 
   if (isUser) {
     return (
-      <div className="flex flex-col font-story">
+      <div className="story-text flex flex-col font-story">
         <YouBubble content={content} pen={streaming ? penMark : null} />
       </div>
     );
@@ -279,7 +279,7 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
   const line = (segments: TextSegment[], key: string, quiet: boolean, pen: ReactNode) => (
     <p
       key={key}
-      className={`m-0 whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] text-fg-muted" : "text-[17px] leading-[1.6] text-ink"}`}
+      className={`m-0 whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] story-action" : "text-[17px] leading-[1.6] text-ink"}`}
     >
       {segments.map((s, k) => renderInline(s, k, false))}
       {pen}
@@ -287,7 +287,7 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
   );
 
   return (
-    <div className="flex flex-col gap-3 font-story">
+    <div className="story-text flex flex-col gap-3 font-story">
       {parts.map((part, partIndex) => {
         const name = nameOf(part, speaker);
         const color = name ? speakerColor(name, mainCharacter) : "var(--color-fg-muted)";
