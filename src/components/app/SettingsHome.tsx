@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ActivityBell } from "./Activity";
 
 export interface SettingsRow {
   label: string;
@@ -18,7 +19,10 @@ export interface SettingsSection {
 export function SettingsHome({ sections }: { sections: SettingsSection[] }) {
   return (
     <div className="mx-auto w-full max-w-[640px] px-5 pt-3 lg:pt-9 pb-28 lg:pb-12 flex flex-col gap-6">
-      <h1 className="m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Settings</h1>
+      <header className="flex items-center gap-1">
+        <h1 className="flex-1 m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Settings</h1>
+        <ActivityBell className="lg:hidden" />
+      </header>
       {sections.map((section) => (
         <section key={section.title} className="flex flex-col gap-2">
           <h2 className="m-0 label-mono">{section.title}</h2>
