@@ -5131,13 +5131,14 @@ if (modelsResult.models.length > 0) {
                   style={{ minHeight: "48px", maxHeight: "140px" }}
                   disabled={replyHere}
                 />
+                <div className="flex-shrink-0 flex flex-col gap-1.5">
                 {!replyHere && (
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => void assistInput()}
                     disabled={isLoading && !assist.busy}
-                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-2xl border border-line-strong bg-raised text-fg-soft hover:text-fg hover:bg-sunken transition-colors disabled:opacity-50"
+                    className="flex-shrink-0 w-12 h-10 flex items-center justify-center rounded-2xl border border-line-strong bg-raised text-fg-soft hover:text-fg hover:bg-sunken transition-colors disabled:opacity-50"
                     title={assist.busy ? "Stop" : input.trim() ? "Improve my line" : "Write my line for me"}
                     aria-label={assist.busy ? "Stop writing" : input.trim() ? "Improve my line" : "Write my line for me"}
                   >
@@ -5184,6 +5185,7 @@ if (modelsResult.models.length > 0) {
                     </svg>
                   </button>
                 )}
+                </div>
               </div>
             </form>
             <div className="flex items-center justify-between gap-3 mt-2 text-xs text-fg-muted">
