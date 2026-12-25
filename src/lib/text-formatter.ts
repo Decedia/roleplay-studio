@@ -42,7 +42,7 @@ export function parseRoleplayText(text: string): TextSegment[] {
   
   // Combined regex pattern for all formats
   // Order matters: more specific patterns first
-  const patterns = [
+  const patterns: { regex: RegExp; type: TextSegmentType; wrap?: string }[] = [
     // Collapsible tag with <tag>content</tag> (must come before other patterns)
     { regex: /^<(\w+)>([\s\S]*?)<\/\1>/, type: "collapsible" as TextSegmentType },
     // Multi-line code block with ``` (must come before inline code)
@@ -51,14 +51,16 @@ export function parseRoleplayText(text: string): TextSegment[] {
     { regex: /^\[SFX:\s*([^\]\n]+?)\s*\]/i, type: "sfx" as TextSegmentType },
     // OOC (must come before thought)
     { regex: /^\(\(([^\)]+)\)\)/, type: "ooc" as TextSegmentType },
+    // Bold speech **"text"**: still speech, shown bold inside the bubble
+    { regex: /^\*\*["“]([^"“”\n*]+?)["”]\*\*/, type: "dialogue" as TextSegmentType, wrap: "**" },
     // Bold with ** or __
     { regex: /^(\*\*|__)([^\*_]+?)\1/, type: "bold" as TextSegmentType },
     // Action with *text* (must have content, not just asterisks)
     { regex: /^\*([^*\n]+?)\*/, type: "action" as TextSegmentType },
     // Action with _text_ (must have content)
     { regex: /^_([^_\n]+?)_/, type: "action" as TextSegmentType },
-    // Dialogue with smart quotes "text" or regular "text"
-    { regex: /^[""]([^""\n]+?)[""]/, type: "dialogue" as TextSegmentType },
+    // Dialogue with curly quotes “text” or straight quotes "text"
+    { regex: /^["“”]([^"“”\n]+?)["“”]/, type: "dialogue" as TextSegmentType },
     // Thought with (text) - single parentheses
     { regex: /^\(([^)\n]+?)\)/, type: "thought" as TextSegmentType },
     // Inline code with backticks
@@ -77,7 +79,7 @@ export function parseRoleplayText(text: string): TextSegment[] {
     }
     
     // Try each pattern
-    for (const { regex, type } of patterns) {
+    for (const { regex, type, wrap } of patterns) {
       const match = remaining.match(regex);
       if (match) {
         // For collapsible: match[1] is tag name, match[2] is content
@@ -88,7 +90,7 @@ export function parseRoleplayText(text: string): TextSegment[] {
           segments.push({ type, content: match[2], tagName: match[1] });
         } else {
           const content = type === "codeblock" ? match[2] : (match[2] || match[1]);
-          segments.push({ type, content });
+          segments.push({ type, content: wrap ? `${wrap}${content}${wrap}` : content });
         }
         remaining = remaining.slice(match[0].length);
         matched = true;
@@ -99,7 +101,7 @@ export function parseRoleplayText(text: string): TextSegment[] {
     // If no pattern matched, consume text until next special character or end
     if (!matched) {
       // Find the next special character (including < for tags)
-      const nextSpecial = remaining.search(/[\*_\""\(\(`<\[]/);
+      const nextSpecial = remaining.search(/[\*_"“”\(`<\[]/);
       
       if (nextSpecial === -1) {
         // No more special characters, rest is narration
