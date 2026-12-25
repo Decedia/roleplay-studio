@@ -38,7 +38,10 @@ import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/
 import { HTML_TAGS, DROP_WITH_CONTENT } from "@/lib/html-render";
 import { explainReplyError } from "@/lib/reply-error";
 import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, cleanLooks, drawPortraits, loadImageSettings, looksRequest, testImageService, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
-import type { PortraitTools } from "@/components/app/PortraitStudio";
+import { PortraitStudio, type PortraitTools } from "@/components/app/PortraitStudio";
+import { MomentCard } from "@/components/app/MomentCard";
+import { exactPortrait, latestPortrait, saveScenePortrait, useScenePortraits } from "@/lib/scene-portraits";
+import type { StoryMoment } from "@/components/chat/components/ScriptText";
 import { ActivityBell, ActivityNav, ActivityToast } from "@/components/app/Activity";
 import { Toasts } from "@/components/app/Toasts";
 import { dropActivity, failActivity, getActivity, finishActivity, markActivitySeen, sameTarget, startActivity, updateActivity, useActivity, type ActivityTarget } from "@/lib/activity";
@@ -151,6 +154,25 @@ const DEFAULT_MODEL_PREFERENCES = ["glm-5", "gpt-4o-mini", "gpt-4o"];
 
 // Default continue instruction for incomplete responses
 /** A finished AI reply, before it is saved as a message. */
+/** A portrait page opened from a story moment card. */
+interface MomentDraw {
+  jobId: string;
+  conversationId: string;
+  /** Name for the portrait page: the cast member's full name when known. */
+  name: string;
+  /** Name and looks as the tag wrote them: the drawing is saved under these. */
+  tagName: string;
+  looks: string;
+  description: string;
+}
+
+/** A short stable id for a piece of text. */
+function hashText(text: string): string {
+  let hash = 0;
+  for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return hash.toString(36);
+}
+
 interface AiReply {
   text: string;
   thinking?: string;
@@ -909,6 +931,12 @@ export default function Chat() {
   // Which Maker idea the running answer belongs to.
   const [generatorSessionId, setGeneratorSessionId] = useState<string | null>(null);
   const { toasts, addToast, updateToast, removeToast } = useToast();
+  // Portraits drawn from the open story's [Enter: …] / [Look: …] cards.
+  const scenePortraits = useScenePortraits(currentConversation?.id);
+  const [momentDraw, setMomentDraw] = useState<MomentDraw | null>(null);
+  // Open portrait pages by job, so the activity list can bring one back.
+  const momentDrawsRef = useRef(new Map<string, MomentDraw>());
+  const [personaDraw, setPersonaDraw] = useState<{ personaId: string; nonce: number } | null>(null);
   // Errors show as one pop-up; a new error (or null) replaces the last one.
   const errorToastRef = useRef<string | null>(null);
   const setError = useCallback((message: string | null, options: { title?: string; action?: ToastAction } = {}) => {
@@ -1904,7 +1932,7 @@ export default function Chat() {
   }, [showUserMenu]);
 
   // Persona functions
-  const addPersona = (name: string, description: string, link?: Pick<Persona, "characterId" | "relationship">): Persona => {
+  const addPersona = (name: string, description: string, link?: Pick<Persona, "characterId" | "relationship" | "avatar">): Persona => {
     const persona: Persona = { id: crypto.randomUUID(), name, description, createdAt: Date.now(), ...link };
     setPersonas((prev) => [...prev, persona]);
     return persona;
@@ -2379,6 +2407,46 @@ if (modelsResult.models.length > 0) {
         }
       : undefined,
     draw: (style, looks, signal, onStatus, onJobId) => drawPortraits({ settings: imageSettings, style, looks, keys: imageKeys(), signal, onStatus, onJobId }),
+  };
+
+  /** Draws a story moment line as a card, with its portrait and buttons. */
+  const renderMoment = (moment: StoryMoment, interactive: boolean) => {
+    const conversation = currentConversation;
+    if (!conversation) return <MomentCard moment={moment} />;
+    const wanted = moment.name.toLowerCase();
+    const cast = [selectedCharacter, ...sceneOthers(conversation)].filter((c): c is Character => Boolean(c));
+    const member =
+      cast.find((c) => c.name.trim().toLowerCase() === wanted) ??
+      cast.find((c) => c.name.trim().toLowerCase().split(/\s+/)[0] === wanted);
+    const drawn = moment.kind === "return" ? undefined : exactPortrait(scenePortraits, conversation.id, moment.name, moment.looks);
+    const image =
+      drawn ??
+      (moment.kind === "return"
+        ? latestPortrait(scenePortraits, moment.name) ?? member?.avatar
+        : member?.avatar ?? latestPortrait(scenePortraits, moment.name));
+    const openDraw = () => {
+      const jobId = `scene:${conversation.id}:${hashText(`${moment.name}|${moment.looks}`.toLowerCase())}`;
+      const request: MomentDraw = {
+        jobId,
+        conversationId: conversation.id,
+        name: member?.name ?? moment.name,
+        tagName: moment.name,
+        looks: moment.looks,
+        description: [moment.looks, member?.description].filter((t) => t?.trim()).join("\n\n"),
+      };
+      momentDrawsRef.current.set(jobId, request);
+      setMomentDraw(request);
+    };
+    return (
+      <MomentCard
+        moment={moment}
+        image={image}
+        drawn={Boolean(drawn)}
+        onDraw={interactive && moment.kind !== "return" ? openDraw : undefined}
+        onUseAsPortrait={interactive && member && drawn ? () => saveCharacter({ ...member, avatar: drawn }) : undefined}
+        isPortrait={Boolean(drawn && member?.avatar === drawn)}
+      />
+    );
   };
 
   const deleteCharacter = (id: string) => {
@@ -3722,6 +3790,18 @@ if (modelsResult.models.length > 0) {
       const conversation = conversations.find((c) => c.id === target.conversationId);
       if (conversation) openChat(conversation);
       else addToast("That story was deleted.", "error");
+    } else if (target.view === "portrait" && target.characterId.startsWith("scene:")) {
+      const request = momentDrawsRef.current.get(target.characterId);
+      const conversation = conversations.find((c) => c.id === (request?.conversationId ?? target.characterId.split(":")[1]));
+      if (!conversation) {
+        addToast("That story was deleted.", "error");
+        return;
+      }
+      openChat(conversation);
+      if (request) setMomentDraw(request);
+    } else if (target.view === "portrait" && target.characterId.startsWith("persona:")) {
+      setPersonaDraw({ personaId: target.characterId.slice("persona:".length), nonce: Date.now() });
+      setView("personas");
     } else if (target.view === "portrait") {
       const character = characters.find((c) => c.id === target.characterId);
       if (!character) {
@@ -3999,10 +4079,12 @@ if (modelsResult.models.length > 0) {
               personas={personas}
               characters={characters}
               onBack={() => setView("settings")}
-              onAdd={addPersona}
+              onAdd={(name, description, avatar) => addPersona(name, description, avatar ? { avatar } : undefined)}
               onUpdate={updatePersona}
               onDelete={(persona) => deletePersona(persona.id)}
               onStartScene={selectPersona}
+              portrait={portraitTools}
+              drawFor={personaDraw}
             />
           )}
 
@@ -4382,6 +4464,7 @@ if (modelsResult.models.length > 0) {
                                 speaker={isUser ? selectedPersona?.name : selectedCharacter?.name}
                                 mainCharacter={selectedCharacter?.name}
                                 isUser={isUser}
+                                renderMoment={(moment) => renderMoment(moment, true)}
                               />
                             )}
 
@@ -4483,7 +4566,7 @@ if (modelsResult.models.length > 0) {
                         </div>
                       )}
                       {streamingContent ? (
-                        <ScriptText content={streamText} speaker={selectedCharacter?.name} mainCharacter={selectedCharacter?.name} streaming />
+                        <ScriptText content={streamText} speaker={selectedCharacter?.name} mainCharacter={selectedCharacter?.name} streaming renderMoment={(moment) => renderMoment(moment, false)} />
                       ) : (
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: speakerColor(selectedCharacter?.name ?? "", selectedCharacter?.name) }}>
@@ -4536,7 +4619,7 @@ if (modelsResult.models.length > 0) {
                       <p className="m-0 font-mono text-[14px] leading-relaxed text-fg-soft whitespace-pre-wrap">{direction[1]}</p>
                     </>
                   ) : (
-                    <ScriptText content={shown} speaker={isUser ? selectedPersona?.name : selectedCharacter?.name} mainCharacter={selectedCharacter?.name} isUser={isUser} />
+                    <ScriptText content={shown} speaker={isUser ? selectedPersona?.name : selectedCharacter?.name} mainCharacter={selectedCharacter?.name} isUser={isUser} renderMoment={(moment) => renderMoment(moment, false)} />
                   )}
                 </div>
                 {message.modelName && <div className="font-mono text-[11px] text-fg-muted mt-2 uppercase">{message.modelName}</div>}
@@ -4684,6 +4767,23 @@ if (modelsResult.models.length > 0) {
       )}
 
       {/* Rewrite with a note */}
+      {view === "chat" && currentConversation && momentDraw?.conversationId === currentConversation.id && (
+        <PortraitStudio
+          key={momentDraw.jobId}
+          characterId={momentDraw.jobId}
+          name={momentDraw.name}
+          description={momentDraw.description}
+          tools={portraitTools}
+          onUse={(image) => {
+            const { conversationId, tagName, looks } = momentDraw;
+            saveScenePortrait(conversationId, tagName, looks, image).catch((e) =>
+              setError(e instanceof Error ? e.message : String(e), { title: "Couldn't save the portrait" })
+            );
+          }}
+          onClose={() => setMomentDraw(null)}
+        />
+      )}
+
       {view === "chat" && currentConversation && rewriteNote !== null && (
         <Sheet label="Rewrite with a note" onClose={() => setRewriteNote(null)}>
           <div className="label-mono mb-2">Rewrite with a note</div>

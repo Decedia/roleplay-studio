@@ -206,6 +206,16 @@ export const BUILT_IN_INSTRUCTIONS: BuiltInInstruction[] = [
     text: "Format your responses with proper paragraph breaks, line spacing, and natural dialogue structure. Use separate paragraphs for different ideas, actions, and speech. Avoid walls of text.",
   },
   {
+    key: "story.moments",
+    group: "story",
+    name: "Entrances and new looks",
+    chip: "Every reply",
+    when: "Every reply, after Paragraphs",
+    about: "Asks for tag lines the app draws as cards: someone enters, changes how they look, or comes back.",
+    slots: [],
+    text: "Mark these story moments with a tag on its own line, right before that person's part:\n- The first time a character appears in the story: [Enter: Name | how they look, in under 15 words]\n- When a character's appearance changes (clothes, injury, disguise, transformation): [Look: Name | how they look now]\n- When a character who left the scene comes back: [Return: Name]\nUse each tag only at that moment, never for {{user}}.",
+  },
+  {
     key: "story.stay",
     group: "story",
     name: "Stay in character",

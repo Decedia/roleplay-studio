@@ -414,7 +414,10 @@ export const buildFullSystemPrompt = (
   // Formatting instructions - ensures proper paragraph breaks and readability
   add(instructionText("story.paragraphs", { char: charLabel, user: personaName }), "Paragraphs", "app", "story.paragraphs");
   
-  // Final instruction - core constraint at the very end
+  // Tag lines for entrances, new looks and returns, drawn as cards in the chat
+  add(instructionText("story.moments", { char: charLabel, user: personaName }), "Entrances and new looks", "app", "story.moments");
+
+    // Final instruction - core constraint at the very end
   add(instructionText("story.stay", { char: charLabel, user: personaName }), "Stay in character", "app", "story.stay");
   
   // Combine: Formatting -> Context -> Instructions -> Constraints

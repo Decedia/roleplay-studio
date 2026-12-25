@@ -1,36 +1,99 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Character, Persona } from "@/lib/types";
+import { toAvatar } from "@/lib/image-gen";
 import { Avatar } from "./Avatar";
+import { PortraitStudio, type PortraitTools } from "./PortraitStudio";
 import { SettingsPage } from "./settings/ui";
 
 const field = "w-full rounded-xl border border-line-strong bg-raised px-3.5 py-3 text-[15px] leading-relaxed text-fg placeholder-fg-muted focus:outline-none focus:border-you";
 
 interface PersonaFormProps {
-  initial?: Pick<Persona, "name" | "description" | "relationship">;
+  initial?: Pick<Persona, "name" | "description" | "relationship" | "avatar">;
   /** Name of the character this persona is connected to: shows the relationship field. */
   linkedName?: string;
   submitLabel: string;
-  onSubmit: (name: string, description: string, relationship?: string) => void;
+  onSubmit: (name: string, description: string, relationship?: string, avatar?: string) => void;
   onCancel?: () => void;
   onDelete?: () => void;
   autoFocus?: boolean;
+  /** Shows the picture row: upload, and drawing when portrait tools are given. */
+  picture?: {
+    /** Job id for the portrait page, so a drawing in progress comes back to it. */
+    jobId: string;
+    tools?: PortraitTools;
+    /** Saves a new or removed picture right away (existing personas). */
+    onChange?: (avatar: string | undefined) => void;
+    /** Opens the portrait page as the form appears. */
+    openDraw?: boolean;
+  };
 }
 
 /** Name + "who are you" fields, used on the You page and in New scene. */
-export function PersonaForm({ initial, linkedName, submitLabel, onSubmit, onCancel, onDelete, autoFocus }: PersonaFormProps) {
+export function PersonaForm({ initial, linkedName, submitLabel, onSubmit, onCancel, onDelete, autoFocus, picture }: PersonaFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [relationship, setRelationship] = useState(initial?.relationship ?? "");
+  const [avatar, setAvatarState] = useState(initial?.avatar);
+  const [drawing, setDrawing] = useState(Boolean(picture?.openDraw));
+  const [imageError, setImageError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const setAvatar = (next: string | undefined) => {
+    setAvatarState(next);
+    picture?.onChange?.(next);
+  };
+  const pickImage = (file: File | undefined) => {
+    if (!file) return;
+    setImageError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      toAvatar(reader.result as string)
+        .then(setAvatar)
+        .catch((e) => setImageError(e instanceof Error ? e.message : String(e)));
+    };
+    reader.readAsDataURL(file);
+  };
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) onSubmit(name.trim(), description.trim(), linkedName ? relationship.trim() : undefined);
+        if (name.trim()) onSubmit(name.trim(), description.trim(), linkedName ? relationship.trim() : undefined, avatar);
       }}
     >
+      {picture && (
+        <div className="flex items-center gap-3.5">
+          <Avatar name={name || "?"} src={avatar} size={64} color="#2F5BD3" />
+          <div className="flex flex-wrap gap-2">
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pickImage(e.target.files?.[0])} />
+            <button type="button" onClick={() => fileRef.current?.click()} className="btn-quiet">{avatar ? "Change picture" : "Add picture"}</button>
+            {avatar && <button type="button" onClick={() => setAvatar(undefined)} className="btn-quiet">Remove</button>}
+            {picture.tools && (
+              <button
+                type="button"
+                onClick={() => setDrawing(true)}
+                disabled={!description.trim()}
+                className="btn-quiet"
+                title={description.trim() ? "Draw a portrait from the description" : "Write who you are first"}
+              >
+                Draw portrait
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {imageError && <p className="m-0 text-[13px] text-pen">{imageError}</p>}
+      {drawing && picture?.tools && (
+        <PortraitStudio
+          characterId={picture.jobId}
+          name={name}
+          description={description}
+          tools={picture.tools}
+          onUse={setAvatar}
+          onClose={() => setDrawing(false)}
+        />
+      )}
       <label className="flex flex-col gap-1.5">
         <span className="text-[14px] font-semibold text-fg">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} className={field} autoFocus={autoFocus} placeholder="e.g. Kael" />
@@ -67,16 +130,28 @@ interface PersonasPageProps {
   /** To name the character a persona is connected to. */
   characters: Character[];
   onBack: () => void;
-  onAdd: (name: string, description: string) => void;
+  onAdd: (name: string, description: string, avatar?: string) => void;
   onUpdate: (persona: Persona) => void;
   onDelete: (persona: Persona) => void;
   onStartScene: (persona: Persona) => void;
+  /** Portrait drawing; absent hides the Draw portrait button. */
+  portrait?: PortraitTools;
+  /** Opens this persona's form with its portrait page (from the activity list). */
+  drawFor?: { personaId: string; nonce: number } | null;
 }
 
 /** "You": the personas you play. Edit in place; add at the bottom. */
-export function PersonasPage({ personas, characters, onBack, onAdd, onUpdate, onDelete, onStartScene }: PersonasPageProps) {
+export function PersonasPage({ personas, characters, onBack, onAdd, onUpdate, onDelete, onStartScene, portrait, drawFor }: PersonasPageProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [drawNonce, setDrawNonce] = useState<number | null>(null);
+  useEffect(() => {
+    if (!drawFor) return;
+    // Bringing back a drawing in progress: open that persona's form and its portrait page.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEditingId(drawFor.personaId);
+    setDrawNonce(drawFor.nonce);
+  }, [drawFor]);
 
   return (
     <SettingsPage title="You" onBack={onBack}>
@@ -86,11 +161,18 @@ export function PersonasPage({ personas, characters, onBack, onAdd, onUpdate, on
         editingId === p.id ? (
           <section key={p.id} className="rounded-2xl border border-line-strong bg-raised p-4">
             <PersonaForm
+              key={drawNonce ?? 0}
               initial={p}
+              picture={{
+                jobId: `persona:${p.id}`,
+                tools: portrait,
+                onChange: (avatar) => onUpdate({ ...p, avatar }),
+                openDraw: drawNonce !== null && drawFor?.personaId === p.id,
+              }}
               linkedName={characters.find((c) => c.id === p.characterId)?.name}
               submitLabel="Save"
-              onSubmit={(name, description, relationship) => {
-                onUpdate({ ...p, name, description, ...(relationship !== undefined ? { relationship } : {}) });
+              onSubmit={(name, description, relationship, avatar) => {
+                onUpdate({ ...p, name, description, avatar, ...(relationship !== undefined ? { relationship } : {}) });
                 setEditingId(null);
               }}
               onCancel={() => setEditingId(null)}
@@ -102,7 +184,7 @@ export function PersonasPage({ personas, characters, onBack, onAdd, onUpdate, on
           </section>
         ) : (
           <section key={p.id} className="rounded-2xl border border-line bg-raised p-4 flex items-start gap-3.5">
-            <Avatar name={p.name} size={44} color="#2F5BD3" />
+            <Avatar name={p.name} src={p.avatar} size={44} color="#2F5BD3" />
             <div className="flex-1 min-w-0">
               <h2 className="m-0 font-story text-[19px] font-medium text-fg">{p.name}</h2>
               {(() => {
@@ -129,8 +211,9 @@ export function PersonasPage({ personas, characters, onBack, onAdd, onUpdate, on
         <PersonaForm
           key={formKey}
           submitLabel="Add persona"
-          onSubmit={(name, description) => {
-            onAdd(name, description);
+          picture={{ jobId: `persona:new-${formKey}`, tools: portrait }}
+          onSubmit={(name, description, _relationship, avatar) => {
+            onAdd(name, description, avatar);
             setFormKey((k) => k + 1);
           }}
         />
