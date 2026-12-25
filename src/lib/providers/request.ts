@@ -1,3 +1,4 @@
+import { PLAN_LIMIT } from "../cloudflare-plan";
 import type { Message, ThinkingBudget, ThinkingLevel } from "../types";
 import { extractErrorMessage } from "../errorUtils";
 
@@ -68,8 +69,6 @@ export async function readJson(response: Response): Promise<any> {
     return { error: plain ? `${fallback}: ${plain.slice(0, 300)}` : fallback };
   }
 }
-
-const PLAN_LIMIT = /free plan|paid plan|upgrade (your|to a) plan|not available on (the|your)\b.*plan|requires a paid/i;
 
 /** One plain-words error for a failed reply, the same for every service. */
 export function errorText(service: string, status: number, detail: unknown): string {

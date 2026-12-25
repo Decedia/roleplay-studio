@@ -76,6 +76,7 @@ import { loadConversations as loadConversationsFromDB, saveConversation as saveC
 import { extractErrorMessage } from "@/lib/errorUtils";
 import { REPLY_LENGTH_CAPS, autoMaxTokens, limitsForModel, type ReplyLength } from "@/lib/token-limits";
 import { cardStart, findCard, joinContinuation } from "@/lib/card-json";
+import { PLAN_LIMIT, learnedPaidModels, rememberPaidModel } from "@/lib/cloudflare-plan";
 import { DEFAULT_MAKER_PROMPT, cleanOverrides, instructionText, parseWrittenInstruction, setInstructionOverrides } from "@/lib/instructions";
 
 // Default generator system prompt for SillyTavern character creation.
@@ -2210,7 +2211,10 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
          
 if (modelsResult.models.length > 0) {
             // Sort models based on provider type
-            const sortedModels = [...modelsResult.models].sort((a, b) => {
+            // Cloudflare models that answered "not available on the Workers Free plan" before.
+            const learnedPaid = providerType === "cloudflare" ? learnedPaidModels() : [];
+            const listedModels = learnedPaid.length ? modelsResult.models.map(m => (learnedPaid.includes(m.id) ? { ...m, free: false } : m)) : modelsResult.models;
+            const sortedModels = [...listedModels].sort((a, b) => {
               // For kobold-horde, sort by worker count (highest first) for faster responses
               if (providerType === "kobold-horde") {
                 const aWorkers = a.workerCount ?? 0;
@@ -2603,6 +2607,12 @@ if (modelsResult.models.length > 0) {
     const fail = (raw: string) => {
       if (wasStopped()) return;
       setReplyError({ conversationId, raw });
+      // Cloudflare's list doesn't say which models need Workers Paid: learn it from the error.
+      if (activeProvider === "cloudflare" && globalSettings.modelId && PLAN_LIMIT.test(raw)) {
+        const paidId = globalSettings.modelId;
+        rememberPaidModel(paidId);
+        setProviderModels(prev => ({ ...prev, cloudflare: (prev.cloudflare || []).map(m => (m.id === paidId ? { ...m, free: false } : m)) }));
+      }
       failActivity(activityId, explainReplyError(raw).short, { seen: isLookingAtRef.current(target) });
     };
     setReplyConversationId(conversationId);
@@ -4597,10 +4607,14 @@ if (modelsResult.models.length > 0) {
               <p className="m-0 text-[14px] leading-relaxed text-fg-soft">{why.long}</p>
               <p className="m-0 font-mono text-[11.5px] leading-relaxed text-fg-soft bg-sunken rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">{replyError.raw}</p>
               <div className="flex flex-wrap gap-2">
-                <button onClick={() => { setShowReplyErrorWhy(false); handleRetry(); }} className="btn-pen h-11 px-4">Try again</button>
+                {/* The button that helps most comes first: a model the plan lacks won't work on a retry. */}
+                {why.fix === "model" && (
+                  <button onClick={() => { setShowReplyErrorWhy(false); setShowModelSheet(true); }} className="btn-pen h-11 px-4">Change model</button>
+                )}
+                <button onClick={() => { setShowReplyErrorWhy(false); handleRetry(); }} className={`${why.fix === "model" ? "btn-quiet" : "btn-pen"} h-11 px-4`}>Try again</button>
                 {why.fix === "key" ? (
                   <button onClick={() => { setShowReplyErrorWhy(false); openSettings("connection"); }} className="btn-quiet h-11 px-4">Check my key</button>
-                ) : (
+                ) : why.fix !== "model" && (
                   <button onClick={() => { setShowReplyErrorWhy(false); setShowModelSheet(true); }} className="btn-quiet h-11 px-4">Change model</button>
                 )}
                 {lastUser >= 0 && (
