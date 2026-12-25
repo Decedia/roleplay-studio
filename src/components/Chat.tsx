@@ -40,6 +40,7 @@ import { explainReplyError } from "@/lib/reply-error";
 import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, cleanLooks, drawPortraits, loadImageSettings, looksRequest, testImageService, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
 import type { PortraitTools } from "@/components/app/PortraitStudio";
 import { ActivityBell, ActivityNav, ActivityToast } from "@/components/app/Activity";
+import { Toasts } from "@/components/app/Toasts";
 import { dropActivity, failActivity, getActivity, finishActivity, markActivitySeen, sameTarget, startActivity, updateActivity, useActivity, type ActivityTarget } from "@/lib/activity";
 import { resumePortraitJobs } from "@/lib/portrait-jobs";
 import { ModelSheet } from "@/components/app/ModelSheet";
@@ -2130,7 +2131,7 @@ export default function Chat() {
      }
    };
 
-    const { toasts, addToast } = useToast();
+    const { toasts, addToast, updateToast, removeToast } = useToast();
 
    // Provider connection functions
 
@@ -2139,7 +2140,7 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
   // Set as active provider
   setActiveProvider(providerType);
   const serviceName = providerRegistry.get(providerType)?.name ?? providerType;
-  addToast(`Connecting to ${serviceName}...`);
+  const connectToast = addToast(`Connecting to ${serviceName}…`, "loading");
   
   // Get the active profile for this provider
       const config = providerConfigs[providerType];
@@ -2201,6 +2202,7 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
        const models = providerModels[providerType] || [];
        const selectedModelId = activeProfile?.selectedModel;
        const selectedModel = models.find(m => m.id === selectedModelId);
+       let connectedModel = selectedModel?.name || selectedModelId;
        
        // Use the profile's model. Its limits only replace the user's Max
        // tokens and context when the model actually changes, so reconnecting
@@ -2247,10 +2249,13 @@ if (modelsResult.models.length > 0) {
              ...prev,
              [providerType]: sortedModels
            }));
+           const listed = sortedModels.find(m => m.id === selectedModelId);
+           if (listed?.name) connectedModel = listed.name;
            
 // Auto-select first model if no model is currently selected for this profile
             if (activeProfile && !activeProfile?.selectedModel && sortedModels[0]) {
               const firstModel = sortedModels[0];
+              connectedModel = firstModel.name || firstModel.id;
               setProviderConfigs(prev => ({
                 ...prev,
                 [providerType]: {
@@ -2279,7 +2284,7 @@ if (modelsResult.models.length > 0) {
             message: "Connected"
           }
         }));
-        addToast(`Connected to ${serviceName}`, 'success');
+        updateToast(connectToast, `Connected to ${serviceName}`, "success", connectedModel ? { detail: connectedModel } : {});
       } catch (error) {
         setConnectionStatus(prev => ({
           ...prev,
@@ -2288,7 +2293,10 @@ if (modelsResult.models.length > 0) {
             message: error instanceof Error ? error.message : "Connection failed"
           }
         }));
-        addToast(`Failed to connect to ${serviceName}: ${error instanceof Error ? error.message : "Connection failed"}`, 'error');
+        updateToast(connectToast, `Couldn't connect to ${serviceName}`, "error", {
+          detail: error instanceof Error ? error.message : "Connection failed",
+          action: { label: "Fix", onClick: () => openSettings("connection") },
+        });
         return;
       }
    };
@@ -5040,16 +5048,8 @@ if (modelsResult.models.length > 0) {
 
 
    
-     <div className="fixed bottom-32 left-0 right-0 z-[5000] px-4 py-3 pointer-events-none flex flex-col items-center gap-2">
-       {toasts.map(toast => (
-         <div key={toast.id} className="pointer-events-auto w-full max-w-md bg-sunken border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl flex items-center justify-between">
-           <div className="flex items-center gap-3">
-             {toast.message}
-           </div>
-         </div>
-       ))}
-     </div>
-   
+     <Toasts toasts={toasts} onDismiss={removeToast} raised={view === "chat" || (view === "generator" && !!currentGeneratorSession)} />
+
      {/* In a chat or the Maker, it sits above the message box. */}
      <ActivityToast isLookingAt={isLookingAt} raised={view === "chat" || (view === "generator" && !!currentGeneratorSession)} />
      </div>
