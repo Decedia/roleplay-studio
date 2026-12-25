@@ -15,6 +15,10 @@ export interface ReplyErrorText {
 
 const RULES: { test: RegExp; text: ReplyErrorText }[] = [
   {
+    test: /on your plan|free plan|paid plan|upgrade (your|to a) plan|requires a paid/i,
+    text: { short: "Not on your plan", long: "This service doesn't let your plan use this model. Pick another model, or upgrade your plan with the service.", fix: "model" },
+  },
+  {
     test: /\b(401|403)\b|api key|invalid.*key|unauthori[sz]ed|permission denied|forbidden|add your .* key/i,
     text: { short: "Key not accepted", long: "The service didn't accept your API key. Check it in Settings, Connection, or make a new one.", fix: "key" },
   },

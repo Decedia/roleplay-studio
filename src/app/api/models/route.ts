@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractErrorMessage } from "@/lib/errorUtils";
 import { readJsonBody, readUpstreamError } from "@/lib/server/proxy";
+import { cloudflarePaidOnly } from "@/lib/cloudflare-plan";
 import { CLOUDFLARE_ACCOUNT_ERROR, cloudflareAccountBase, zaiBaseUrl } from "@/lib/server/services";
 
 /** Z.AI's free models (docs.z.ai pricing, Dec 2026). Every other GLM model is paid. */
@@ -462,8 +463,8 @@ export async function POST(request: NextRequest) {
             name: (m.name as string).split("/").pop() as string,
             context: prop(m, "context_window") || 32768,
             max_tokens: Math.min(prop(m, "max_total_tokens") || 4096, 8192),
-            // Every Workers AI model runs on the daily free neurons.
-            free: true,
+            // Most models run on the daily free neurons; some need Workers Paid.
+            free: !cloudflarePaidOnly(m.name as string),
           }));
         return NextResponse.json({ models });
       }

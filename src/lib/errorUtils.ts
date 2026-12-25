@@ -3,6 +3,15 @@ export function extractErrorMessage(value: unknown): string {
 
   if (typeof value === "string") {
     const trimmed = value.trim();
+    // Some services send their error body as a JSON string.
+    if (/^[[{]/.test(trimmed)) {
+      try {
+        const parsed = extractErrorMessage(JSON.parse(trimmed));
+        if (parsed !== "An unknown error occurred.") return parsed;
+      } catch {
+        // not JSON after all
+      }
+    }
     if (trimmed) return trimmed;
     return "An unknown error occurred.";
   }
@@ -30,7 +39,8 @@ export function extractErrorMessage(value: unknown): string {
       return `${record.message}${provider ? ` (${provider})` : ""}: ${rawProviderMessage(metadata.raw)}`;
     }
 
-    const nested = record.error || record.message || record.detail || record.description;
+    // Cloudflare: { errors: [{ message, code }], success: false }
+    const nested = record.error || record.message || record.detail || record.description || (Array.isArray(record.errors) && record.errors.length ? record.errors : undefined);
     const extracted = extractErrorMessage(nested);
     if (extracted && extracted !== "An unknown error occurred.") {
       return extracted;

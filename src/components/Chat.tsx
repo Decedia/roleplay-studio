@@ -20,7 +20,7 @@ import {
   providerRegistry,
   PROVIDER_IDS,
 } from "@/lib/providers";
-import { useToast } from "@/hooks/useToast";
+import { useToast, type ToastAction } from "@/hooks/useToast";
 import {
   summarizeConversation,
   shouldTriggerSummarization,
@@ -40,6 +40,7 @@ import { explainReplyError } from "@/lib/reply-error";
 import { DEFAULT_IMAGE_SETTINGS, IMAGE_SETTINGS_KEY, cleanLooks, drawPortraits, loadImageSettings, looksRequest, testImageService, type DrawKeys, type ImageService, type ImageSettings } from "@/lib/image-gen";
 import type { PortraitTools } from "@/components/app/PortraitStudio";
 import { ActivityBell, ActivityNav, ActivityToast } from "@/components/app/Activity";
+import { Toasts } from "@/components/app/Toasts";
 import { dropActivity, failActivity, getActivity, finishActivity, markActivitySeen, sameTarget, startActivity, updateActivity, useActivity, type ActivityTarget } from "@/lib/activity";
 import { resumePortraitJobs } from "@/lib/portrait-jobs";
 import { ModelSheet } from "@/components/app/ModelSheet";
@@ -75,6 +76,7 @@ import { loadConversations as loadConversationsFromDB, saveConversation as saveC
 import { extractErrorMessage } from "@/lib/errorUtils";
 import { REPLY_LENGTH_CAPS, autoMaxTokens, limitsForModel, type ReplyLength } from "@/lib/token-limits";
 import { cardStart, findCard, joinContinuation } from "@/lib/card-json";
+import { PLAN_LIMIT, learnedPaidModels, rememberPaidModel } from "@/lib/cloudflare-plan";
 import { DEFAULT_MAKER_PROMPT, cleanOverrides, instructionText, parseWrittenInstruction, setInstructionOverrides } from "@/lib/instructions";
 
 // Default generator system prompt for SillyTavern character creation.
@@ -906,43 +908,24 @@ export default function Chat() {
   const [replyConversationId, setReplyConversationId] = useState<string | null>(null);
   // Which Maker idea the running answer belongs to.
   const [generatorSessionId, setGeneratorSessionId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const errorTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const [isErrorVisible, setIsErrorVisible] = useState(false);
-  
+  const { toasts, addToast, updateToast, removeToast } = useToast();
+  // Errors show as one pop-up; a new error (or null) replaces the last one.
+  const errorToastRef = useRef<string | null>(null);
+  const setError = useCallback((message: string | null, options: { title?: string; action?: ToastAction } = {}) => {
+    if (errorToastRef.current) removeToast(errorToastRef.current);
+    errorToastRef.current = message
+      ? addToast(options.title ?? "Something went wrong", "error", { detail: message, action: options.action })
+      : null;
+  }, [addToast, removeToast]);
+  // For code that runs from effects and callbacks without listing setError.
+  const setErrorRef = useRef(setError);
+  useEffect(() => {
+    setErrorRef.current = setError;
+  }, [setError]);
+
   // Alternative AI response selection state
   const [selectedAlternativeIndex, setSelectedAlternativeIndex] = useState<number>(0);
   const [canSelectAlternatives, setCanSelectAlternatives] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (error) {
-      setIsErrorVisible(true);
-      errorTimerRef.current = setTimeout(() => {
-        setIsErrorVisible(false);
-        setTimeout(() => setError(null), 300);
-      }, 8000);
-    } else {
-      setIsErrorVisible(false);
-      if (errorTimerRef.current) {
-        clearTimeout(errorTimerRef.current);
-        errorTimerRef.current = null;
-      }
-    }
-    return () => {
-      if (errorTimerRef.current) {
-        clearTimeout(errorTimerRef.current);
-      }
-    };
-  }, [error]);
-
-  const dismissError = () => {
-    if (errorTimerRef.current) {
-      clearTimeout(errorTimerRef.current);
-      errorTimerRef.current = null;
-    }
-    setIsErrorVisible(false);
-    setTimeout(() => setError(null), 300);
-  };
 
   // A failed reply shows under the story's last line until the next try.
   const [replyError, setReplyError] = useState<{ conversationId: string; raw: string } | null>(null);
@@ -990,7 +973,7 @@ export default function Chat() {
     } catch {
       if (!storageFullWarnedRef.current) {
         storageFullWarnedRef.current = true;
-        setError("Browser storage is full, so your latest change could not be saved. Export a backup, then remove large character images or unused characters.");
+        setErrorRef.current("Browser storage is full, so your latest change could not be saved. Export a backup, then remove large character images or unused characters.", { title: "Couldn't save your change", action: { label: "Backups", onClick: () => { setSettingsReturn(null); setSettingsBackPage(null); setSettingsPage("backups"); setView("settings"); } } });
       }
     }
   }
@@ -1168,7 +1151,7 @@ export default function Chat() {
 
       if (!content.trim()) {
         if (!wasStopped()) {
-          setError(EMPTY_REPLY_ERROR);
+          setError(EMPTY_REPLY_ERROR, { title: "The Maker didn't answer" });
           job.fail(EMPTY_REPLY_ERROR);
         }
         return;
@@ -1181,7 +1164,7 @@ export default function Chat() {
     } catch (err) {
       console.error("Maker error:", err);
       if (!wasStopped()) {
-        setError(extractErrorMessage(err));
+        setError(extractErrorMessage(err), { title: "The Maker didn't answer" });
         job.fail(extractErrorMessage(err));
       }
     } finally {
@@ -2130,7 +2113,6 @@ export default function Chat() {
      }
    };
 
-    const { toasts, addToast } = useToast();
 
    // Provider connection functions
 
@@ -2139,7 +2121,7 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
   // Set as active provider
   setActiveProvider(providerType);
   const serviceName = providerRegistry.get(providerType)?.name ?? providerType;
-  addToast(`Connecting to ${serviceName}...`);
+  const connectToast = addToast(`Connecting to ${serviceName}…`, "loading");
   
   // Get the active profile for this provider
       const config = providerConfigs[providerType];
@@ -2201,6 +2183,7 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
        const models = providerModels[providerType] || [];
        const selectedModelId = activeProfile?.selectedModel;
        const selectedModel = models.find(m => m.id === selectedModelId);
+       let connectedModel = selectedModel?.name || selectedModelId;
        
        // Use the profile's model. Its limits only replace the user's Max
        // tokens and context when the model actually changes, so reconnecting
@@ -2228,7 +2211,10 @@ const handleConnectProvider = async (providerType: LLMProviderType) => {
          
 if (modelsResult.models.length > 0) {
             // Sort models based on provider type
-            const sortedModels = [...modelsResult.models].sort((a, b) => {
+            // Cloudflare models that answered "not available on the Workers Free plan" before.
+            const learnedPaid = providerType === "cloudflare" ? learnedPaidModels() : [];
+            const listedModels = learnedPaid.length ? modelsResult.models.map(m => (learnedPaid.includes(m.id) ? { ...m, free: false } : m)) : modelsResult.models;
+            const sortedModels = [...listedModels].sort((a, b) => {
               // For kobold-horde, sort by worker count (highest first) for faster responses
               if (providerType === "kobold-horde") {
                 const aWorkers = a.workerCount ?? 0;
@@ -2247,10 +2233,13 @@ if (modelsResult.models.length > 0) {
              ...prev,
              [providerType]: sortedModels
            }));
+           const listed = sortedModels.find(m => m.id === selectedModelId);
+           if (listed?.name) connectedModel = listed.name;
            
 // Auto-select first model if no model is currently selected for this profile
             if (activeProfile && !activeProfile?.selectedModel && sortedModels[0]) {
               const firstModel = sortedModels[0];
+              connectedModel = firstModel.name || firstModel.id;
               setProviderConfigs(prev => ({
                 ...prev,
                 [providerType]: {
@@ -2279,7 +2268,7 @@ if (modelsResult.models.length > 0) {
             message: "Connected"
           }
         }));
-        addToast(`Connected to ${serviceName}`, 'success');
+        updateToast(connectToast, `Connected to ${serviceName}`, "success", connectedModel ? { detail: connectedModel } : {});
       } catch (error) {
         setConnectionStatus(prev => ({
           ...prev,
@@ -2288,7 +2277,10 @@ if (modelsResult.models.length > 0) {
             message: error instanceof Error ? error.message : "Connection failed"
           }
         }));
-        addToast(`Failed to connect to ${serviceName}: ${error instanceof Error ? error.message : "Connection failed"}`, 'error');
+        updateToast(connectToast, `Couldn't connect to ${serviceName}`, "error", {
+          detail: error instanceof Error ? error.message : "Connection failed",
+          action: { label: "Fix", onClick: () => openSettings("connection") },
+        });
         return;
       }
    };
@@ -2615,6 +2607,12 @@ if (modelsResult.models.length > 0) {
     const fail = (raw: string) => {
       if (wasStopped()) return;
       setReplyError({ conversationId, raw });
+      // Cloudflare's list doesn't say which models need Workers Paid: learn it from the error.
+      if (activeProvider === "cloudflare" && globalSettings.modelId && PLAN_LIMIT.test(raw)) {
+        const paidId = globalSettings.modelId;
+        rememberPaidModel(paidId);
+        setProviderModels(prev => ({ ...prev, cloudflare: (prev.cloudflare || []).map(m => (m.id === paidId ? { ...m, free: false } : m)) }));
+      }
       failActivity(activityId, explainReplyError(raw).short, { seen: isLookingAtRef.current(target) });
     };
     setReplyConversationId(conversationId);
@@ -2873,12 +2871,12 @@ if (modelsResult.models.length > 0) {
     const messagesToSummarize = getMessagesToSummarize(msgs, lastIdx, recentCount);
 
     if (messagesToSummarize.length === 0) {
-      setError("No messages to summarize yet.");
+      setErrorRef.current("Write a few lines first, then try again.", { title: "Nothing to summarize yet" });
       return;
     }
 
     setIsSummarizing(true);
-    setError(null);
+    setErrorRef.current(null);
     const summaryTarget: ActivityTarget = { view: "chat", conversationId: currentConversation.id };
     const summaryJob = startActivity({
       kind: "summary",
@@ -2940,7 +2938,7 @@ if (modelsResult.models.length > 0) {
 
       if (result.error) {
         console.error("Summarization error:", result.error);
-        setError(`Summarization failed: ${extractErrorMessage(result.error)}`);
+        setErrorRef.current(extractErrorMessage(result.error), { title: "Couldn't update the story memory", action: { label: "Memory", onClick: () => { setSettingsReturn(null); setSettingsBackPage(null); setSettingsPage("memory"); setView("settings"); } } });
         failActivity(summaryJob, extractErrorMessage(result.error), { seen: isLookingAtRef.current(summaryTarget) });
         return;
       }
@@ -2957,7 +2955,7 @@ if (modelsResult.models.length > 0) {
     } catch (err) {
       console.error("Summarization error:", err);
       if (!wasStopped()) {
-        setError(extractErrorMessage(err));
+        setErrorRef.current(extractErrorMessage(err), { title: "Couldn't update the story memory" });
         failActivity(summaryJob, extractErrorMessage(err), { seen: isLookingAtRef.current(summaryTarget) });
       }
     } finally {
@@ -3807,33 +3805,6 @@ if (modelsResult.models.length > 0) {
       </header>
       )}
 
-      {/* Error Banner */}
-      {error && isErrorVisible && (
-        <div className={`fixed ${hasPageHeader ? "top-[73px] lg:top-[137px]" : "top-0 lg:top-16"} left-0 right-0 z-[56] px-4 py-3`}>
-          <div className="max-w-4xl mx-auto">
-            <div className="bg-sunken/95 border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl backdrop-blur-sm border-l-4 border-l-red-500 flex items-start gap-3">
-              <svg className="w-5 h-5 text-pen flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
-              </svg>
-              <div className="flex-1 overflow-y-auto whitespace-pre-wrap" style={{ maxHeight: '120px' }}>
-                <p className="whitespace-pre-wrap text-sm">{error}</p>
-              </div>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                <button
-                  onClick={dismissError}
-                  className="p-1.5 hover:bg-line-strong rounded-lg transition-colors text-fg-muted hover:text-fg"
-                  title="Close"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Undo Toast */}
       {showUndoToast && deletedItem && (
         <div className="fixed bottom-32 left-0 right-0 z-[1000] px-4 py-3">
@@ -4636,10 +4607,14 @@ if (modelsResult.models.length > 0) {
               <p className="m-0 text-[14px] leading-relaxed text-fg-soft">{why.long}</p>
               <p className="m-0 font-mono text-[11.5px] leading-relaxed text-fg-soft bg-sunken rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">{replyError.raw}</p>
               <div className="flex flex-wrap gap-2">
-                <button onClick={() => { setShowReplyErrorWhy(false); handleRetry(); }} className="btn-pen h-11 px-4">Try again</button>
+                {/* The button that helps most comes first: a model the plan lacks won't work on a retry. */}
+                {why.fix === "model" && (
+                  <button onClick={() => { setShowReplyErrorWhy(false); setShowModelSheet(true); }} className="btn-pen h-11 px-4">Change model</button>
+                )}
+                <button onClick={() => { setShowReplyErrorWhy(false); handleRetry(); }} className={`${why.fix === "model" ? "btn-quiet" : "btn-pen"} h-11 px-4`}>Try again</button>
                 {why.fix === "key" ? (
                   <button onClick={() => { setShowReplyErrorWhy(false); openSettings("connection"); }} className="btn-quiet h-11 px-4">Check my key</button>
-                ) : (
+                ) : why.fix !== "model" && (
                   <button onClick={() => { setShowReplyErrorWhy(false); setShowModelSheet(true); }} className="btn-quiet h-11 px-4">Change model</button>
                 )}
                 {lastUser >= 0 && (
@@ -5040,16 +5015,8 @@ if (modelsResult.models.length > 0) {
 
 
    
-     <div className="fixed bottom-32 left-0 right-0 z-[5000] px-4 py-3 pointer-events-none flex flex-col items-center gap-2">
-       {toasts.map(toast => (
-         <div key={toast.id} className="pointer-events-auto w-full max-w-md bg-sunken border border-line-strong rounded-lg px-4 py-3 text-fg shadow-xl flex items-center justify-between">
-           <div className="flex items-center gap-3">
-             {toast.message}
-           </div>
-         </div>
-       ))}
-     </div>
-   
+     <Toasts toasts={toasts} onDismiss={removeToast} raised={view === "chat" || (view === "generator" && !!currentGeneratorSession)} />
+
      {/* In a chat or the Maker, it sits above the message box. */}
      <ActivityToast isLookingAt={isLookingAt} raised={view === "chat" || (view === "generator" && !!currentGeneratorSession)} />
      </div>

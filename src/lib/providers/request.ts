@@ -1,3 +1,4 @@
+import { PLAN_LIMIT } from "../cloudflare-plan";
 import type { Message, ThinkingBudget, ThinkingLevel } from "../types";
 import { extractErrorMessage } from "../errorUtils";
 
@@ -73,6 +74,8 @@ export async function readJson(response: Response): Promise<any> {
 export function errorText(service: string, status: number, detail: unknown): string {
   const raw = extractErrorMessage(detail);
   const said = raw && raw !== "An unknown error occurred." && !/^HTTP \d+$/.test(raw) ? ` ${service} said: ${raw}` : "";
+  // Some services answer 403 for a model the plan doesn't include; that isn't a key problem.
+  if (PLAN_LIMIT.test(raw)) return `${service} doesn't offer this model on your plan. Pick another model in Settings, Connection.${said}`;
   if (status === 401 || status === 403) return `${service} didn't accept the API key. Check it in Settings, Connection.${said}`;
   if (status === 404) return `${service} couldn't find this model or address. Pick another model in Settings, Connection.${said}`;
   if (status === 429) return `${service} is busy, or you've reached its limit for now. Wait a minute or pick another model.${said}`;
