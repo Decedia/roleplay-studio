@@ -3,6 +3,7 @@
 
 import { sendChatMessage, type ProviderConfig, type Message } from "./providers";
 import { estimateTokens } from "@/components/chat/utils/tokenEstimator";
+import { instructionText } from "./instructions";
 
 // Summarization quality levels
 export type SummarizationQuality = "fast" | "balanced" | "detailed";
@@ -56,29 +57,9 @@ const QUALITY_SETTINGS: Record<SummarizationQuality, { maxTokens: number; temper
   detailed: { maxTokens: 2000, temperature: 0.5 },
 };
 
-// Build the summarization system prompt
-function buildSummarizationSystemPrompt(quality: SummarizationQuality, maxTokens: number): string {
-  const depthMap: Record<SummarizationQuality, string> = {
-    fast: "Create a very concise summary focusing only on the most critical plot points and character developments.",
-    balanced: "Create a balanced summary that captures important plot points, character relationships, emotional context, and key decisions while remaining compact.",
-    detailed: "Create a comprehensive summary that thoroughly captures plot developments, character dynamics, emotional undertones, relationship changes, world-building details, and foreshadowing. Prioritize information density.",
-  };
-
-  return `You are a narrative summarizer for a roleplay conversation. Your task is to compress the conversation while preserving:
-- Important plot points and story progression
-- Character relationships and dynamics
-- Emotional context and atmosphere
-- Key actions, decisions, and their consequences
-- Unresolved threads and ongoing tensions
-- Character voice and speaking patterns
-- Important world-building details established in the conversation
-- Any instructions or constraints the User has given to the Character
-
-${depthMap[quality]}
-
-CRITICAL: The summary must maintain enough detail that the Character can continue responding in full context, following all previously given instructions. Do not summarize away important details that would cause the Character to act inconsistently with established dynamics.
-
-Format the output as structured paragraphs. Be information-dense. Avoid filler, repetition, or obvious statements. Write in present tense. Refer to characters by name.`;
+// The summary instruction, with the detail line for the chosen quality.
+function buildSummarizationSystemPrompt(quality: SummarizationQuality): string {
+  return instructionText("memory.summary", { depth: instructionText(`memory.${quality}`) });
 }
 
 // Format messages for summarization input
@@ -132,7 +113,7 @@ export async function summarizeConversation({
   // Override max tokens with summaryLength if provided
   const maxSummaryTokens = config.summaryLength ?? qualitySettings.maxTokens;
 
-  let systemPrompt = buildSummarizationSystemPrompt(quality, maxSummaryTokens);
+  let systemPrompt = buildSummarizationSystemPrompt(quality);
   
   // Append custom instructions if provided
   if (customInstructions?.trim()) {

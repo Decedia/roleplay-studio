@@ -325,16 +325,12 @@ export interface GlobalSettings {
 }
 
 export interface GlobalInstructions {
-  // Continue instruction for incomplete responses
-  continueInstruction?: string;
-  // Image generation instructions for character avatars
-  imageGenerationInstructions?: string;
   // Parts of the active story style; what every chat request sends
   instructions: Instruction[];
   /** Story style (instruction preset) whose parts are in `instructions`; null when none is picked. */
   activeStyleId?: string | null;
-  // Character generator default instructions
-  generatorDefaultInstructions?: string;
+  /** The app's own instructions the user changed, by key (see lib/instructions.ts). */
+  overrides?: Record<string, string>;
 }
 
 export interface AutoExportSettings {

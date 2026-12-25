@@ -1,5 +1,6 @@
 import { extractErrorMessage } from "./errorUtils";
 import { readJson } from "./providers/request";
+import { instructionText } from "./instructions";
 
 /**
  * Portrait drawing for characters, separate from the chat service.
@@ -61,27 +62,14 @@ export const STYLE_NAMES: Record<ImageStyle, string> = { anime: "Anime", painted
 export const SERVICE_NAMES: Record<ImageService, string> = { horde: "AI Horde", cloudflare: "Cloudflare Workers AI", google: "Google Gemini" };
 export const SERVICE_SHORT_NAMES: Record<ImageService, string> = { horde: "AI Horde", cloudflare: "Cloudflare", google: "Gemini" };
 
-/** Words added to the looks for each style. */
-const STYLE_PROMPTS: Record<ImageStyle, string> = {
-  anime: "anime style character portrait, clean line art, soft cel shading, expressive eyes",
-  painted: "digital painting character portrait, painterly brush strokes, rich colour, dramatic soft light",
-  realistic: "realistic photograph portrait, natural skin texture, 85mm lens, soft studio light",
-};
-
-const PORTRAIT = "head and shoulders, looking at the viewer, centred face, simple background, high detail";
-const NEGATIVE = "lowres, blurry, text, watermark, signature, deformed, extra fingers, cropped head, multiple people, nsfw, nude";
-
 export function portraitPrompt(looks: string, style: ImageStyle): string {
-  return `${STYLE_PROMPTS[style]}, ${PORTRAIT}. ${looks.trim()}`;
+  return [instructionText(`portraits.${style}`), instructionText("portraits.framing")].filter((t) => t.trim()).join(", ") + `. ${looks.trim()}`;
 }
 
 /** Messages that ask the chat model for appearance only. */
 export function looksRequest(name: string, description: string) {
   return {
-    system:
-      "You write prompts for a portrait painter. From the character text, write ONE paragraph of under 60 words describing only what can be seen: " +
-      "apparent age, body, face, hair, eyes, skin, clothes, notable marks, and a fitting backdrop. No name, no personality, no backstory, no story events, no quotes. " +
-      "If the text says little about looks, invent plausible details that fit it. Answer with the paragraph only.",
+    system: instructionText("portraits.looks"),
     user: `Character: ${name.trim() || "Unnamed"}\n\n${description.trim()}`,
   };
 }
@@ -277,7 +265,7 @@ async function drawWithHorde({ settings, style, looks, keys, signal, onStatus, o
       action: "image-submit",
       apiKey,
       payload: {
-        prompt: `${portraitPrompt(looks, style)} ### ${NEGATIVE}`,
+        prompt: `${portraitPrompt(looks, style)} ### ${instructionText("portraits.avoid")}`,
         params: { width: side, height: side, steps: shape.steps, n: settings.count, cfg_scale: 6, sampler_name: "k_euler_a", karras: true },
         models: model ? [model] : undefined,
         workers: workerIds,
