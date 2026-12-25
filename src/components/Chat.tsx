@@ -967,6 +967,13 @@ export default function Chat() {
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The message box grows with its text (up to its max height), also when a button fills it.
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight + 2}px`;
+  }, [input]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const generatorAbortControllerRef = useRef<AbortController | null>(null);
   // True while the request being reported on was stopped by the user, so
@@ -2842,6 +2849,7 @@ if (modelsResult.models.length > 0) {
     const userMessage = stripEmptyParts(input);
     if (!userMessage) return;
     setInput("");
+    setAssist({ busy: false, before: null });
     setInputMode("free");
 
     // Lock the current AI alternative before sending new user message
@@ -3488,11 +3496,12 @@ if (modelsResult.models.length > 0) {
   };
 
   /** Writes a style part from the user's words with the connected chat model. */
-  const writeInstruction = async (ask: string, where: PartWhere, signal: AbortSignal, change?: { previous: string; request: string }) => {
+  /** The connected chat model's settings, for side requests like the writer. */
+  const activeChatConfig = (): ProviderConfig => {
     const currentConfig = providerConfigs[activeProvider];
     const activeProfile = currentConfig?.profiles.find(p => p.id === currentConfig.activeProfileId) ?? currentConfig?.profiles[0];
     if (!currentConfig || !activeProfile) throw new Error("Connect a model first in Settings, Connection.");
-    const config: ProviderConfig = {
+    return {
       ...currentConfig,
       apiKey: activeProfile.apiKey || "",
       projectId: activeProfile.projectId || "",
@@ -3501,6 +3510,65 @@ if (modelsResult.models.length > 0) {
       vertexLocation: activeProfile.vertexLocation,
       selectedModel: globalSettings.modelId || activeProfile.selectedModel,
     };
+  };
+
+  /**
+   * The pen in the message box: rewrites the player's draft, or writes their
+   * next line when the box is empty. The result goes in the box, not sent.
+   */
+  const [assist, setAssist] = useState<{ busy: boolean; before: string | null; controller?: AbortController }>({ busy: false, before: null });
+  const assistInput = async () => {
+    if (assist.busy) {
+      assist.controller?.abort();
+      setAssist((a) => ({ ...a, busy: false, controller: undefined }));
+      return;
+    }
+    if (!currentConversation || !selectedPersona) return;
+    const draft = input.trim();
+    const you = selectedPersona.name;
+    const controller = new AbortController();
+    setAssist({ busy: true, before: null, controller });
+    try {
+      const cast = [selectedCharacter, ...sceneOthers(currentConversation)].filter((c): c is Character => Boolean(c));
+      const about = [
+        `[${you}]\n${selectedPersona.description || "No description."}`,
+        ...cast.map((c) => `[${c.name}]\n${replaceMacros(c.description, you, c.name).slice(0, 600)}`),
+      ].join("\n\n");
+      const lines = currentConversation.messages
+        .filter((m) => !m.isContinue && m.role !== "system")
+        .slice(-12)
+        .map((m) => `${m.role === "user" ? you : selectedCharacter?.name ?? "Story"}: ${replaceMacros(removeThinkTags(m.content), you, selectedCharacter?.name ?? "").trim()}`);
+      const system = `${instructionText(draft ? "buttons.improve" : "buttons.writeForMe", { user: you })}\n\n${about}`;
+      const user = [
+        currentConversation.summaryMemory ? `Earlier in the story:\n${currentConversation.summaryMemory}` : "",
+        `Story so far, latest last:\n${lines.join("\n\n") || "(nothing yet)"}`,
+        draft ? `My draft:\n${draft}` : `Write ${you}'s next message.`,
+      ].filter(Boolean).join("\n\n");
+      const response = await sendChatMessage(
+        [{ role: "system", content: system }, { role: "user", content: user }],
+        activeChatConfig(),
+        { temperature: 0.8, maxTokens: 800, topP: 1, topK: 40, enableThinking: false, abortController: controller }
+      );
+      if (controller.signal.aborted) return;
+      if (response.error) throw new Error(extractErrorMessage(response.error));
+      // Models sometimes start with "Name:" or wrap the whole line in a code fence.
+      const written = removeThinkTags(response.content || "")
+        .replace(/^```\w*\n?|```$/g, "")
+        .trim()
+        .replace(new RegExp(`^\\**${you.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\**:\\s*`, "i"), "");
+      if (!written) throw new Error("the model sent an empty reply");
+      setInput(written);
+      setAssist({ busy: false, before: input });
+      inputRef.current?.focus();
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setAssist({ busy: false, before: null });
+      setError(e instanceof Error ? e.message : String(e), { title: draft ? "Couldn't improve your line" : "Couldn't write your line" });
+    }
+  };
+
+  const writeInstruction = async (ask: string, where: PartWhere, signal: AbortSignal, change?: { previous: string; request: string }) => {
+    const config = activeChatConfig();
     const system = instructionText("writer.system", { when: instructionText(`writer.${where}`) });
     const user = change
       ? `What I want: ${ask}\n\nYour last version:\n${change.previous}\n\nChange it like this: ${change.request}`
@@ -5063,6 +5131,25 @@ if (modelsResult.models.length > 0) {
                   style={{ minHeight: "48px", maxHeight: "140px" }}
                   disabled={replyHere}
                 />
+                {!replyHere && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void assistInput()}
+                    disabled={isLoading && !assist.busy}
+                    className="flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-2xl border border-line-strong bg-raised text-fg-soft hover:text-fg hover:bg-sunken transition-colors disabled:opacity-50"
+                    title={assist.busy ? "Stop" : input.trim() ? "Improve my line" : "Write my line for me"}
+                    aria-label={assist.busy ? "Stop writing" : input.trim() ? "Improve my line" : "Write my line for me"}
+                  >
+                    {assist.busy ? (
+                      <span className="w-5 h-5 rounded-full border-2 border-line-strong border-t-pen animate-spin" aria-hidden="true" />
+                    ) : (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L18.5 9.5l-4-4L4 16zM13.5 6.5l4 4M19 2.5v3M17.5 4h3" />
+                      </svg>
+                    )}
+                  </button>
+                )}
                 {replyHere ? (
                   <button
                     key="stop"
@@ -5100,7 +5187,16 @@ if (modelsResult.models.length > 0) {
               </div>
             </form>
             <div className="flex items-center justify-between gap-3 mt-2 text-xs text-fg-muted">
-              <span className="truncate">{INPUT_MODES.find((m) => m.id === inputMode)?.hint}</span>
+              {assist.busy ? (
+                <span className="truncate">{assist.before === null && input.trim() ? "Improving your line…" : "Writing your line…"}</span>
+              ) : assist.before !== null ? (
+                <span className="truncate">
+                  {assist.before.trim() ? "Improved. Edit or send." : "Written for you. Edit or send."}{" "}
+                  <button type="button" onClick={() => { setInput(assist.before ?? ""); setAssist({ busy: false, before: null }); }} className="font-semibold text-fg underline underline-offset-2">Undo</button>
+                </span>
+              ) : (
+                <span className="truncate">{INPUT_MODES.find((m) => m.id === inputMode)?.hint}</span>
+              )}
               {!isLoading && currentConversation.messages[currentConversation.messages.length - 1]?.role === "assistant" && (
                 <button type="button" onClick={() => handleContinue()} className="flex-shrink-0 font-semibold text-pen hover:text-pen-soft">
                   Keep writing this reply
