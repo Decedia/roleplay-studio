@@ -18,6 +18,29 @@ export interface SpeakerPart {
   /** Character name, or null for text before the first tag. */
   speaker: string | null;
   text: string;
+  /** Set on a part that is only a story moment line ([Enter: …] etc.). */
+  moment?: StoryMoment;
+}
+
+/** Someone enters, changes how they look, or comes back: drawn as a card. */
+export interface StoryMoment {
+  kind: "enter" | "look" | "return";
+  name: string;
+  /** Short description of how they look; empty for most returns. */
+  looks: string;
+}
+
+// [Enter: Mira | silver braid], [Look: Mira | soaked cloak], [Return: Corin], alone on a line.
+const MOMENT_LINE = /^[ \t]*\[(enter|enters|look|new look|return|returns|back):[ \t]*([^|\[\]\n]{1,40}?)[ \t]*(?:\|[ \t]*([^\[\]\n]*?))?[ \t]*\][ \t]*$/i;
+
+/** Reads a story moment line, or null when the line is anything else. */
+export function parseMoment(line: string): StoryMoment | null {
+  const m = MOMENT_LINE.exec(line);
+  if (!m) return null;
+  const word = m[1].toLowerCase();
+  const kind = word.startsWith("enter") ? "enter" : word.includes("look") ? "look" : "return";
+  const name = m[2].replace(/[*"]/g, "").trim();
+  return name ? { kind, name, looks: (m[3] ?? "").trim() } : null;
 }
 
 // A line starting with [[Name]], optionally followed by ":" and text.
@@ -28,6 +51,14 @@ export function splitSpeakerParts(content: string): SpeakerPart[] {
   const parts: SpeakerPart[] = [];
   let current: SpeakerPart = { speaker: null, text: "" };
   for (const line of content.split("\n")) {
+    const moment = parseMoment(line);
+    if (moment) {
+      // The moment is its own part; the tag comes right before that person's part.
+      if (current.speaker !== null || current.text.trim()) parts.push(current);
+      parts.push({ speaker: null, text: "", moment });
+      current = { speaker: moment.name, text: "" };
+      continue;
+    }
     const match = TAG_LINE.exec(line);
     if (match) {
       if (current.speaker !== null || current.text.trim()) parts.push(current);
@@ -37,7 +68,7 @@ export function splitSpeakerParts(content: string): SpeakerPart[] {
     }
   }
   if (current.speaker !== null || current.text.trim()) parts.push(current);
-  return parts.map((p) => ({ ...p, text: p.text.trim() })).filter((p) => p.speaker !== null || p.text);
+  return parts.map((p) => ({ ...p, text: p.text.trim() })).filter((p) => p.moment || p.speaker !== null || p.text);
 }
 
 const NARRATOR_NAMES = new Set(["narrator", "narration", "scene"]);
@@ -242,6 +273,8 @@ interface ScriptTextProps {
   isUser?: boolean;
   /** Show a blinking pen at the end while a reply streams in. */
   streaming?: boolean;
+  /** Draws [Enter: …], [Look: …] and [Return: …] lines; a plain label when absent. */
+  renderMoment?: (moment: StoryMoment) => ReactNode;
 }
 
 /*
@@ -249,7 +282,7 @@ interface ScriptTextProps {
  * in the first bubble and again only when someone else speaks. Actions are
  * grey italic lines and narration plain lines between the bubbles.
  */
-export function ScriptText({ content, speaker, mainCharacter, isUser, streaming }: ScriptTextProps) {
+export function ScriptText({ content, speaker, mainCharacter, isUser, streaming, renderMoment }: ScriptTextProps) {
   const parts = useMemo(() => splitSpeakerParts(content), [content]);
   const blocksByPart = useMemo(() => parts.map((p) => scriptBlocks(p.text)), [parts]);
   // Bubbles that carry the name: the first one, then each time the speaker changes.
@@ -257,6 +290,11 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
     const keys = new Set<string>();
     let last: string | null | undefined;
     parts.forEach((part, p) => {
+      // A bubble right after a moment card names its speaker again.
+      if (part.moment) {
+        last = undefined;
+        return;
+      }
       const name = nameOf(part, speaker);
       blocksByPart[p].forEach((block, b) => {
         if (block.kind !== "speech" || !block.segments.some((s) => s.type === "dialogue")) return;
@@ -289,6 +327,18 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming 
   return (
     <div className="story-text flex flex-col gap-3 font-story">
       {parts.map((part, partIndex) => {
+        if (part.moment) {
+          return (
+            <Fragment key={partIndex}>
+              {renderMoment ? renderMoment(part.moment) : (
+                <p className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-fg-muted">
+                  {part.moment.kind === "enter" ? "Enters" : part.moment.kind === "look" ? "New look" : "Back"} · {part.moment.name}
+                  {part.moment.looks && <span className="block mt-1 font-story normal-case tracking-normal text-[15px] font-normal italic">{part.moment.looks}</span>}
+                </p>
+              )}
+            </Fragment>
+          );
+        }
         const name = nameOf(part, speaker);
         const color = name ? speakerColor(name, mainCharacter) : "var(--color-fg-muted)";
         const blocks = blocksByPart[partIndex];

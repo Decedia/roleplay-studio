@@ -138,7 +138,7 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
                   on ? "border-2 border-you bg-you-tint text-fg" : "border border-line-strong bg-raised text-fg hover:bg-sunken"
                 }`}
               >
-                <Avatar name={p.name} size={34} color={on ? "#2F5BD3" : "#5E5E66"} />
+                <Avatar name={p.name} src={p.avatar} size={34} color={on ? "#2F5BD3" : "#5E5E66"} />
                 {p.name}
               </button>
             );

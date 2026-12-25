@@ -10,6 +10,8 @@ export interface Persona {
   characterId?: string;
   /** How the persona and that character know each other. */
   relationship?: string;
+  /** Picture: uploaded or drawn, 512 px WebP data URL. */
+  avatar?: string;
 }
 
 // AI character (who the AI roleplays as)
