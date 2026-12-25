@@ -761,14 +761,14 @@ function formatResponse(content: string): string {
   
   // Add newline between *action* and "dialogue" (no existing newline)
   // Pattern: ends with * and starts with "
-  formatted = formatted.replace(/(\*[^*]+\*)(\s*)(?=[""])/g, (match, asteriskContent, space) => {
+  formatted = formatted.replace(/((?<!\*)\*[^*\n]+\*(?!\*))(\s*)(?=[""])/g, (match, asteriskContent, space) => {
     if (space.includes('\n')) return match;
     return asteriskContent + '\n';
   });
   
   // Add newline between "dialogue" and *action* (no existing newline)
-  // Pattern: ends with " and starts with *
-  formatted = formatted.replace(/([""][^""]*[""])(\s*)(?=\*)/g, (match, quoteContent, space) => {
+  // Pattern: ends with " and starts with a single * (** is bold and stays on the line)
+  formatted = formatted.replace(/([""][^""]*[""])(\s*)(?=\*(?!\*))/g, (match, quoteContent, space) => {
     if (space.includes('\n')) return match;
     return quoteContent + '\n';
   });
