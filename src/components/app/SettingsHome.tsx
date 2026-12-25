@@ -19,7 +19,7 @@ export interface SettingsSection {
 export function SettingsHome({ sections }: { sections: SettingsSection[] }) {
   return (
     <div className="mx-auto w-full max-w-[640px] px-5 pt-3 lg:pt-9 pb-28 lg:pb-12 flex flex-col gap-6">
-      <header className="flex items-center gap-1">
+      <header className="sticky top-0 z-30 -mx-5 px-5 py-2 bg-page/95 backdrop-blur flex items-center gap-1">
         <h1 className="flex-1 m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Settings</h1>
         <ActivityBell className="lg:hidden" />
       </header>
