@@ -27,8 +27,8 @@ export function Toasts({ toasts, onDismiss, raised = false }: { toasts: Toast[];
         >
           <Icon type={toast.type} />
           <span className="flex-1 min-w-0">
-            <span className="block text-[13.5px] font-semibold leading-snug">{toast.message}</span>
-            {toast.detail && <span className="block text-[12px] leading-snug opacity-75 line-clamp-2 break-words">{toast.detail}</span>}
+            <span className="block text-[13.5px] font-semibold leading-snug line-clamp-4 break-words">{toast.message}</span>
+            {toast.detail && <span className="block text-[12px] leading-snug opacity-75 line-clamp-4 break-words">{toast.detail}</span>}
           </span>
           {toast.action && (
             <button

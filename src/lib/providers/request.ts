@@ -69,10 +69,14 @@ export async function readJson(response: Response): Promise<any> {
   }
 }
 
+const PLAN_LIMIT = /free plan|paid plan|upgrade (your|to a) plan|not available on (the|your)\b.*plan|requires a paid/i;
+
 /** One plain-words error for a failed reply, the same for every service. */
 export function errorText(service: string, status: number, detail: unknown): string {
   const raw = extractErrorMessage(detail);
   const said = raw && raw !== "An unknown error occurred." && !/^HTTP \d+$/.test(raw) ? ` ${service} said: ${raw}` : "";
+  // Some services answer 403 for a model the plan doesn't include; that isn't a key problem.
+  if (PLAN_LIMIT.test(raw)) return `${service} doesn't offer this model on your plan. Pick another model in Settings, Connection.${said}`;
   if (status === 401 || status === 403) return `${service} didn't accept the API key. Check it in Settings, Connection.${said}`;
   if (status === 404) return `${service} couldn't find this model or address. Pick another model in Settings, Connection.${said}`;
   if (status === 429) return `${service} is busy, or you've reached its limit for now. Wait a minute or pick another model.${said}`;
