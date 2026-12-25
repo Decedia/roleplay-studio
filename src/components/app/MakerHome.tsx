@@ -38,7 +38,7 @@ export function MakerHome({ sessions, onNew, onOpen, onRename, onDelete, formatT
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-5 pt-3 lg:pt-9 pb-28 lg:pb-12 flex flex-col gap-5">
-      <header className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 -mx-5 px-5 py-2 bg-page/95 backdrop-blur flex items-center gap-3">
         <h1 className="flex-1 m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Maker</h1>
         <button onClick={onNew} className="btn-pen h-11 px-5 text-[15px]">New idea</button>
         <ActivityBell className="lg:hidden" />

@@ -66,7 +66,7 @@ export function StoriesHome({ rows, search, onSearch, onOpen, onNewScene, onRena
   return (
     <div className="mx-auto w-full max-w-[1160px] px-5 lg:px-10 pt-3 lg:pt-9 pb-28 lg:pb-12 flex flex-col gap-6 lg:gap-9">
       {/* Phone header */}
-      <header className="lg:hidden flex items-center gap-2">
+      <header className="lg:hidden sticky top-0 z-30 -mx-5 px-5 py-2 bg-page/95 backdrop-blur flex items-center gap-2">
         <h1 className="flex-1 m-0 font-story text-[34px] font-medium tracking-[-0.01em] text-fg">Stories</h1>
         {modelChip}
         <button

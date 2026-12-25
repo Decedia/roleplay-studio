@@ -78,7 +78,7 @@ export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCre
 
   return (
     <div className="mx-auto w-full max-w-[1160px] px-5 lg:px-10 pt-3 lg:pt-9 pb-28 lg:pb-12 flex flex-col gap-4">
-      <header className="flex items-center gap-1">
+      <header className="sticky top-0 z-30 -mx-5 px-5 py-2 bg-page/95 backdrop-blur lg:-mx-10 lg:px-10 flex items-center gap-1">
         <h1 className="flex-1 m-0 font-story text-[30px] lg:text-[40px] font-medium tracking-[-0.01em] text-fg">Cast</h1>
         <ActivityBell className="lg:hidden" />
         <button onClick={onImport} className="w-11 h-11 rounded-xl flex items-center justify-center text-fg-soft hover:bg-sunken" aria-label="Import a character file" title="Import character (.json or .png card)">

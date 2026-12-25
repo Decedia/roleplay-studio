@@ -3717,7 +3717,7 @@ if (modelsResult.models.length > 0) {
 
   return (
     <ActivityNav.Provider value={openActivityTarget}>
-    <div className="flex flex-col h-screen bg-page">
+    <div className="flex flex-col h-dvh bg-page">
       <TopBar
         active={mainTab}
         onTab={goToTab}
@@ -3834,7 +3834,7 @@ if (modelsResult.models.length > 0) {
       )}
 
       {/* Main Content - Add top padding for fixed header */}
-      <div ref={scrollContainerRef} className={`flex-1 overflow-y-auto ${hasPageHeader ? "pt-20 lg:pt-[140px]" : "lg:pt-16"}`}>
+      <div ref={scrollContainerRef} className={`flex-1 overflow-y-auto ${hasPageHeader ? "pt-20 lg:pt-[140px]" : "lg:mt-16"}`}>
         <div className={view === "home" || view === "cast" || view === "newscene" || view === "settings" || view === "character" || view === "personas" ? "" : view === "chat" ? "px-3 sm:px-4 pt-4 sm:pt-6" : "max-w-4xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-28 lg:pb-6"}>
           {view === "home" && (
             <StoriesHome
