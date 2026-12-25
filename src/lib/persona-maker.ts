@@ -2,6 +2,7 @@
 // who they are to the character, a shared history, and how each sees the other.
 
 import type { Character, Message, Persona } from "./types";
+import { instructionText } from "./instructions";
 
 export const RELATIONS = ["Friend", "Rival", "Sibling", "Partner", "Coworker", "Stranger"] as const;
 
@@ -29,16 +30,7 @@ export function personaPromptMessages(character: Character, req: PersonaRequest)
     character.firstMessage && `Opening message:\n${fill(character.firstMessage, character.name).slice(0, 1500)}`,
   ].filter(Boolean).join("\n\n");
 
-  const system = [
-    "You write player personas for a roleplay app. A persona is the character the player plays.",
-    `Write one persona built around the character ${character.name}, so the two feel connected from the first scene.`,
-    "Fit the card's world, era and tone. Do not change or retell the card itself.",
-    "Reply with JSON only, no other text, in this shape:",
-    '{"name": "...", "description": "...", "relationship": "..."}',
-    `- name: the persona's name (keep the player's name if they gave one).`,
-    "- description: 90-160 words in third person: looks, age, job or role, personality, one habit or quirk, what they want.",
-    `- relationship: 50-100 words on how the persona and ${character.name} know each other: shared history, one specific memory, how each feels about the other now, and one unresolved tension or open thread.`,
-  ].join("\n");
+  const system = instructionText("persona.write", { char: character.name });
 
   const user = [
     `Character card:\n${card}`,

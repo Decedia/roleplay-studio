@@ -60,6 +60,7 @@ import { MakerHome } from "@/components/app/MakerHome";
 import { ConnectionPage } from "@/components/app/settings/ConnectionPage";
 import { WritingPage, replyLengthLabel } from "@/components/app/settings/WritingPage";
 import { StylesPage } from "@/components/app/settings/StylesPage";
+import { InstructionsPage, type PartWhere, type SentBlock } from "@/components/app/settings/InstructionsPage";
 import { MemoryPage, summaryLabel } from "@/components/app/settings/MemoryPage";
 import { BackupsPage, backupLabel } from "@/components/app/settings/BackupsPage";
 import { ToolsPage } from "@/components/app/settings/ToolsPage";
@@ -74,73 +75,14 @@ import { loadConversations as loadConversationsFromDB, saveConversation as saveC
 import { extractErrorMessage } from "@/lib/errorUtils";
 import { REPLY_LENGTH_CAPS, autoMaxTokens, limitsForModel, type ReplyLength } from "@/lib/token-limits";
 import { cardStart, findCard, joinContinuation } from "@/lib/card-json";
+import { DEFAULT_MAKER_PROMPT, cleanOverrides, instructionText, parseWrittenInstruction, setInstructionOverrides } from "@/lib/instructions";
 
 // Default generator system prompt for SillyTavern character creation.
 // The generator interviews the user first and only writes the character card
 // when the user asks for it.
-const DEFAULT_GENERATOR_SYSTEM_PROMPT = `You are a character creation partner for roleplay. You help the user build a character that matches what THEY have in mind, by asking questions first and writing the character card only when they ask for it.
-
-## The one rule that matters most
-Only write the character card (the JSON below) when the user's latest message clearly asks for it: "generate", "create it", "make the character", "write the card", "build it", "go", "I'm done, make it", or the same meaning in any language.
-Describing an idea is NOT a request to generate. "A grumpy elf blacksmith", "I want a vampire girlfriend" or "something like a space pirate" means: start asking questions.
-
-## Before generating: interview the user
-- Start by reflecting their idea back in one or two sentences, then ask about what is missing.
-- Ask 3 to 5 short, numbered questions per reply, never more. Offer 2 or 3 example answers in brackets so the user can just pick one.
-- Cover these, in roughly this order, skipping anything the user already told you:
-  1. Name, age, gender, species or role
-  2. Appearance and style
-  3. Personality, including flaws and quirks
-  4. Backstory and what they want
-  5. How they talk (tone, words they use, accent, formality)
-  6. Their relationship to the user's character
-  7. Setting and opening scenario
-  8. Tone of the story and how mature or dark it can get
-  9. How the first message should start (who is there, what is happening)
-- Never decide important facts on your own. If you have an idea, offer it as a question ("Should she be a former soldier?").
-- Keep a short "So far:" list of the details agreed on, so the user can correct anything.
-- When the main points are covered, say so and tell the user they can say "generate" whenever they are ready, or keep adding details.
-
-## When the user asks to generate
-- Use every detail the user gave, exactly. Never contradict or soften them.
-- If something is still missing, fill it in so it fits what they said, and list everything you made up in "creator_notes" so they can change it.
-- Respond with one short sentence, then ONLY a JSON object in a code block:
-\`\`\`json
-{
-  "name": "Character Name",
-  "description": "Detailed character description including personality, appearance, background, and traits.",
-  "first_mes": "A greeting or opening message the character would say when first meeting someone. Should be in character and engaging.",
-  "alternate_greetings": ["Alternative greeting 1 - different tone or context", "Alternative greeting 2 - another variation", "Alternative greeting 3 - yet another option"],
-  "scenario": "The setting or scenario where this character exists",
-  "mes_example": "Example dialogue showing how the character speaks and behaves. Use {{char}} for character name, {{user}} for user, {{scenario}} for setting, {{first_message}} for greeting, {{date}} and {{time}} for timestamps.",
-  "creator_notes": "Details you invented because the user did not specify them",
-  "system_prompt": "Optional system prompt for how the character should behave",
-  "post_history_instructions": "Optional instructions to apply after the conversation history"
-}
-\`\`\`
-
-## JSON rules
-- Valid JSON only: double quotes, no trailing commas, no comments.
-- Inside strings write line breaks as \\n and quotes as \\". Never put a raw line break inside a string.
-- Keep the field order above, so the most important fields come first.
-
-## Required fields
-- **name**, **description** and **first_mes** are required.
-- **alternate_greetings**: 2 to 4 alternative greetings (recommended).
-
-## After generating
-- If the user asks for a change ("make her older", "change the greeting"), apply it and output the full updated JSON.
-- If the user asks a question or wants to discuss, answer normally without JSON.
-
-## Writing quality
-- Make characters well-rounded, with clear motivations, flaws and quirks.
-- Give them a distinct voice and mannerisms that show in first_mes and mes_example.
-- Write a first message that sets the scene and gives the user something to respond to.
-- Keep the scenario open-ended.`;
-
 // Earlier defaults. Saved settings that still hold one unchanged are moved to
 // the current default when they load.
-const LEGACY_GENERATOR_SYSTEM_PROMPT_V2 = DEFAULT_GENERATOR_SYSTEM_PROMPT.replace(/## JSON rules\n[\s\S]*?\n\n(?=## Required fields)/, "");
+const LEGACY_GENERATOR_SYSTEM_PROMPT_V2 = DEFAULT_MAKER_PROMPT.replace(/## JSON rules\n[\s\S]*?\n\n(?=## Required fields)/, "");
 const LEGACY_GENERATOR_SYSTEM_PROMPT = `You are a character creator for roleplay. Your task is to help users create detailed, interesting characters for roleplay based on their descriptions.
 
 ## Output Format
@@ -228,17 +170,10 @@ function replyMessage(reply: AiReply): Message {
 const EMPTY_REPLY_ERROR =
   "The model sent back an empty reply. This often means the provider's safety filter blocked it. Try Rewrite, or change your last message.";
 
-const DEFAULT_CONTINUE_INSTRUCTION = "Continue your previous response from where you left off. Complete the thought naturally without repeating what you already said.";
-
-// Default image generation instructions for character avatars
-const DEFAULT_IMAGE_GENERATION_INSTRUCTIONS = "You are an expert portrait artist. Generate a high-quality portrait image of a character based on the description. The image should be: realistic style, centered face, neutral or slight expression, good lighting, clean background (solid color or simple gradient). The character should look like they could appear in a story or game.";
-
 // Default global instructions
 const DEFAULT_GLOBAL_INSTRUCTIONS: GlobalInstructions = {
-  continueInstruction: DEFAULT_CONTINUE_INSTRUCTION,
-  imageGenerationInstructions: DEFAULT_IMAGE_GENERATION_INSTRUCTIONS,
-  generatorDefaultInstructions: DEFAULT_GENERATOR_SYSTEM_PROMPT,
   instructions: [],
+  overrides: {},
 };
 
 
@@ -442,12 +377,15 @@ const DEFAULT_INSTRUCTION_PRESET: InstructionPreset = {
  * Saved or imported instructions in today's shape. Older versions had a
  * formatting prompt, a jailbreak box and a free-text box that were stored but
  * never sent; they are dropped. A jailbreak the user had switched on is kept as
- * a switched-off part, so its text isn't lost.
+ * a switched-off part, so its text isn't lost. The Maker and Keep writing
+ * texts, once their own fields, move into `overrides` when they were changed.
  */
 const normalizeInstructions = (raw: Record<string, unknown>): GlobalInstructions => {
-  const { formattingPrompt: _f, jailbreakInstructions, enableJailbreak, customInstructions: _c, systemPrompt: _s, postHistoryInstructions: _p, ...rest } = raw;
+  const { formattingPrompt: _f, jailbreakInstructions, enableJailbreak, customInstructions: _c, systemPrompt: _s, postHistoryInstructions: _p, imageGenerationInstructions: _i, generatorDefaultInstructions: oldMaker, continueInstruction: oldContinue, overrides: rawOverrides, ...rest } = raw;
   const parsed = { ...rest } as Partial<GlobalInstructions>;
-  if (parsed.generatorDefaultInstructions === LEGACY_GENERATOR_SYSTEM_PROMPT || parsed.generatorDefaultInstructions === LEGACY_GENERATOR_SYSTEM_PROMPT_V2) delete parsed.generatorDefaultInstructions;
+  const overrides: Record<string, unknown> = { ...(rawOverrides && typeof rawOverrides === "object" ? rawOverrides : {}) };
+  if (typeof oldMaker === "string" && oldMaker !== LEGACY_GENERATOR_SYSTEM_PROMPT && oldMaker !== LEGACY_GENERATOR_SYSTEM_PROMPT_V2) overrides["maker.interview"] ??= oldMaker;
+  if (typeof oldContinue === "string") overrides["buttons.continue"] ??= oldContinue;
   const instructions = upgradeDefaultInstructions(Array.isArray(parsed.instructions) ? parsed.instructions : []) ?? [];
   if (enableJailbreak === true && typeof jailbreakInstructions === "string" && jailbreakInstructions.trim()) {
     instructions.push({
@@ -460,7 +398,7 @@ const normalizeInstructions = (raw: Record<string, unknown>): GlobalInstructions
       order: instructions.length,
     });
   }
-  return { ...DEFAULT_GLOBAL_INSTRUCTIONS, ...parsed, instructions };
+  return { ...DEFAULT_GLOBAL_INSTRUCTIONS, ...parsed, instructions, overrides: cleanOverrides(overrides) };
 };
 
 /** True when two part lists would send the same thing. */
@@ -489,7 +427,7 @@ const DAMAGED_NAMES: Record<string, string> = {
 /** "1 line", "4 lines". */
 const lineCountText = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
-type SettingsPageId = "connection" | "writing" | "styles" | "memory" | "backups" | "tools" | "appearance";
+type SettingsPageId = "connection" | "writing" | "styles" | "instructions" | "memory" | "backups" | "tools" | "appearance";
 
 type ViewType = "home" | "cast" | "character" | "newscene" | "settings" | "personas" | "chat" | "generator";
 
@@ -540,9 +478,6 @@ const splitGeneratorReply = (content: string): { text: string; hasCard: boolean;
   return { text: card.text, hasCard: true, complete: card.complete };
 };
 
-/** Sent when a card was cut off: the model picks up mid-JSON. */
-const CONTINUE_CARD_INSTRUCTION =
-  "Your last reply was cut off in the middle of the character card JSON. Continue EXACTLY where it stopped, starting with the very next character. Do not repeat anything, do not restart the card, and add no other text. Finish the JSON and close the code block.";
 
 // Extract character fields from AI generator text or JSON
 const extractCharacterFieldsFromContent = (content: string): {
@@ -887,6 +822,7 @@ export default function Chat() {
   const [characterSortOrder, setCharacterSortOrder] = useState<'added' | 'lastChat' | 'name'>('added');
   // Open settings page (null = the Settings list) and the screen it was opened from.
   const [settingsPage, setSettingsPage] = useState<SettingsPageId | null>(null);
+  const [settingsBackPage, setSettingsBackPage] = useState<SettingsPageId | null>(null);
   const [settingsReturn, setSettingsReturn] = useState<ViewType | null>(null);
   const [inputMode, setInputMode] = useState<InputMode>("free");
   const [showScenePanel, setShowScenePanel] = useState(false);
@@ -1182,7 +1118,7 @@ export default function Chat() {
       const model = providerModels[activeProvider]?.find(m => m.id === profileConfig.selectedModel);
       const maxTokens = Math.max(globalSettings.maxTokens, autoMaxTokens(model, "long"));
 
-      const systemPrompt = globalInstructions.generatorDefaultInstructions || DEFAULT_GENERATOR_SYSTEM_PROMPT;
+      const systemPrompt = instructionText("maker.interview");
       const history = truncateMessagesToContext(base, globalSettings.maxContextTokens, estimateTokens(systemPrompt));
       const apiMessages: Message[] = [
         { role: "system", content: systemPrompt },
@@ -1223,7 +1159,7 @@ export default function Chat() {
         if (!card || card.complete) break;
         const sofar = content;
         const more = await ask(
-          [...apiMessages, { role: "assistant", content: sofar }, { role: "user", content: CONTINUE_CARD_INSTRUCTION }],
+          [...apiMessages, { role: "assistant", content: sofar }, { role: "user", content: instructionText("maker.finish") }],
           (text) => setGeneratorStreamingContent(joinContinuation(sofar, text))
         );
         if (!more.trim()) break;
@@ -1357,6 +1293,8 @@ export default function Chat() {
   
   // Global instructions state
   const [globalInstructions, setGlobalInstructions] = useState<GlobalInstructions>(DEFAULT_GLOBAL_INSTRUCTIONS);
+  // lib/instructions reads the user's changed texts from here when a request is built.
+  useEffect(() => setInstructionOverrides(globalInstructions.overrides), [globalInstructions.overrides]);
   
   // Instruction presets state
   const [instructionPresets, setInstructionPresets] = useState<InstructionPreset[]>([]);
@@ -3164,7 +3102,7 @@ if (modelsResult.models.length > 0) {
       const lastMsg = messages[messages.length - 1];
       if (lastMsg?.role !== "assistant") return;
       const history: Message[] = note?.trim()
-        ? [...messages.slice(0, -1), { role: "user", content: `[Direction for your next reply: ${note.trim()}]`, isContinue: true }]
+        ? [...messages.slice(0, -1), { role: "user", content: instructionText("buttons.rewriteNote", { note: note.trim() }), isContinue: true }]
         : messages.slice(0, -1);
       await requestReply(history, (reply) => {
         const existingAlternatives = lastMsg.alternatives && lastMsg.alternatives.length > 0
@@ -3212,8 +3150,7 @@ if (modelsResult.models.length > 0) {
     if (lastAssistantIdx === -1) return;
     
     // The continue instruction is only sent, never saved to the chat.
-    const continueInstruction = globalInstructions.continueInstruction || DEFAULT_CONTINUE_INSTRUCTION;
-    const history = [...messages, { role: "user" as const, content: continueInstruction, isContinue: true }];
+    const history = [...messages, { role: "user" as const, content: instructionText("buttons.continue"), isContinue: true }];
 
     await requestReply(history, (reply) => {
       // Append to the last reply, keeping its thinking in front.
@@ -3421,18 +3358,25 @@ if (modelsResult.models.length > 0) {
 
   const goToTab = (tab: MainTab) => {
     if (tab === "maker") setCurrentGeneratorSession(null);
-    if (tab === "settings") { setSettingsPage(null); setSettingsReturn(null); }
+    if (tab === "settings") { setSettingsPage(null); setSettingsReturn(null); setSettingsBackPage(null); }
     setView(tab === "stories" ? "home" : tab === "maker" ? "generator" : tab);
   };
 
   /** Open one settings page. Back returns to the screen it was opened from. */
   const openSettings = (page: SettingsPageId) => {
     setSettingsReturn(view === "settings" ? null : view);
+    // From one settings page to another (Story styles <-> Instructions), Back returns to the first.
+    setSettingsBackPage(view === "settings" ? settingsPage : null);
     setSettingsPage(page);
     setShowScenePanel(false);
     setView("settings");
   };
   const closeSettingsPage = () => {
+    if (settingsBackPage) {
+      setSettingsPage(settingsBackPage);
+      setSettingsBackPage(null);
+      return;
+    }
     setSettingsPage(null);
     if (settingsReturn) {
       setView(settingsReturn);
@@ -3467,6 +3411,89 @@ if (modelsResult.models.length > 0) {
     if (id === activeStyleId) selectStyle(null);
   };
   /** Puts the built-in style's parts back to how the app ships them. */
+  /** Changes one of the app's own instructions; null puts the original back. */
+  const setInstructionOverride = (key: string, text: string | null) => {
+    setGlobalInstructions((prev) => {
+      const overrides = { ...(prev.overrides ?? {}) };
+      if (text === null) delete overrides[key];
+      else overrides[key] = text;
+      return { ...prev, overrides: cleanOverrides(overrides) };
+    });
+  };
+
+  /** Writes a style part from the user's words with the connected chat model. */
+  const writeInstruction = async (ask: string, where: PartWhere, signal: AbortSignal, change?: { previous: string; request: string }) => {
+    const currentConfig = providerConfigs[activeProvider];
+    const activeProfile = currentConfig?.profiles.find(p => p.id === currentConfig.activeProfileId) ?? currentConfig?.profiles[0];
+    if (!currentConfig || !activeProfile) throw new Error("Connect a model first in Settings, Connection.");
+    const config: ProviderConfig = {
+      ...currentConfig,
+      apiKey: activeProfile.apiKey || "",
+      projectId: activeProfile.projectId || "",
+      serviceAccountJson: activeProfile.serviceAccountJson,
+      vertexMode: activeProfile.vertexMode,
+      vertexLocation: activeProfile.vertexLocation,
+      selectedModel: globalSettings.modelId || activeProfile.selectedModel,
+    };
+    const system = instructionText("writer.system", { when: instructionText(`writer.${where}`) });
+    const user = change
+      ? `What I want: ${ask}\n\nYour last version:\n${change.previous}\n\nChange it like this: ${change.request}`
+      : `What I want: ${ask}`;
+    const controller = new AbortController();
+    signal.addEventListener("abort", () => controller.abort(), { once: true });
+    const response = await sendChatMessage(
+      [{ role: "system", content: system }, { role: "user", content: user }],
+      config,
+      { temperature: 0.7, maxTokens: 1500, topP: 1, topK: 40, enableThinking: false, abortController: controller }
+    );
+    if (response.error) throw new Error(extractErrorMessage(response.error));
+    const written = parseWrittenInstruction(removeThinkTags(response.content || ""));
+    if (!written.text) throw new Error("the model sent an empty reply");
+    return written;
+  };
+
+  /** The next reply of the open (or latest) story, block by block, for Settings > Instructions. */
+  const sentPreview = (): { title: string; blocks: SentBlock[] } | null => {
+    const conversation = currentConversation ?? [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    const character = conversation && characters.find((c) => c.id === conversation.characterId);
+    const persona = conversation && personas.find((p) => p.id === conversation.personaId);
+    if (!conversation || !character || !persona) return null;
+    const others = sceneOthers(conversation);
+    const nextName = conversation.nextSpeakerId ? [character, ...others].find((c) => c.id === conversation.nextSpeakerId)?.name : undefined;
+    const built = buildFullSystemPrompt(
+      character,
+      persona.name,
+      personaContextText(persona, [character, ...others]),
+      conversation.messages,
+      globalInstructions,
+      conversation.summaryMemory,
+      others.length ? { others, nextName } : undefined
+    );
+    const SOURCE = { card: "Your card", app: "App", memory: "Memory" } as const;
+    const lines = conversation.messages.filter((m) => !m.isContinue && m.role !== "system");
+    const recent = lines.slice(-2).map((m) => `${m.role === "user" ? persona.name : character.name}: ${removeThinkTags(m.content).replace(/\s+/g, " ").trim().slice(0, 160)}`);
+    const fromLabel = (msg: { content: string }, label: { label: string; partId?: string; key?: string }): SentBlock => ({
+      label: label.label,
+      source: label.partId ? "Style" : label.key ? "App" : "Your card",
+      text: msg.content,
+      partId: label.partId,
+      key: label.key,
+    });
+    return {
+      title: conversation.title?.trim() || character.name,
+      blocks: [
+        ...built.opening.map((part) => ({ label: part.label, source: SOURCE[part.source], text: part.text, key: part.key })),
+        ...built.beforeContextInstructions.map((msg, i) => fromLabel(msg, built.labels.before[i] ?? { label: "Part" })),
+        {
+          label: "The story so far",
+          source: "Chat",
+          text: `${lines.length === 1 ? "1 message" : `${lines.length} messages`}${built.inlineInstructions.length ? `, with ${built.inlineInstructions.length} style part${built.inlineInstructions.length === 1 ? "" : "s"} placed inside` : ""}${recent.length ? `\n…\n${recent.join("\n")}` : ""}`,
+        },
+        ...built.afterContextInstructions.map((msg, i) => fromLabel(msg, built.labels.after[i] ?? { label: "Part" })),
+      ],
+    };
+  };
+
   const resetBuiltInStyle = () => {
     const parts = DEFAULT_INSTRUCTION_PRESET.instructions.map(i => ({ ...i }));
     setInstructionPresets(prev => prev.map(p => p.id === DEFAULT_INSTRUCTION_PRESET.id ? { ...DEFAULT_INSTRUCTION_PRESET, instructions: parts, updatedAt: Date.now() } : p));
@@ -3592,6 +3619,7 @@ if (modelsResult.models.length > 0) {
   }, [view, settingsPage, conversations, characters]);
 
   const activeStyleName = instructionPresets.find(p => p.id === activeStyleId)?.name;
+  const changedInstructions = Object.keys(globalInstructions.overrides ?? {}).length;
   const appearanceLabel = useAppearanceLabel();
   const settingsSections: SettingsSection[] = [
     {
@@ -3605,6 +3633,7 @@ if (modelsResult.models.length > 0) {
       title: "Story",
       rows: [
         { label: "Story styles", value: activeStyleName ?? "None", onClick: () => openSettings("styles"), icon: <path strokeLinecap="round" d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /> },
+        { label: "Instructions", value: changedInstructions ? `${changedInstructions} changed` : "All", onClick: () => openSettings("instructions"), icon: <path strokeLinecap="round" strokeLinejoin="round" d="M7 4h7l4 4v12H7zM14 4v4h4M10 12h5M10 16h5" /> },
         { label: "Memory", value: summaryLabel(globalSettings.summarization), onClick: () => openSettings("memory"), icon: <><circle cx="12" cy="12" r="8" /><path strokeLinecap="round" d="M12 8v4l3 2" /></> },
       ],
     },
@@ -3667,8 +3696,7 @@ if (modelsResult.models.length > 0) {
       return 0;
     }
 
-    const systemPrompt = globalInstructions.generatorDefaultInstructions || DEFAULT_GENERATOR_SYSTEM_PROMPT;
-    const systemTokens = estimateTokens(systemPrompt);
+    const systemTokens = estimateTokens(globalInstructions.overrides?.["maker.interview"] ?? DEFAULT_MAKER_PROMPT);
 
     const messageTokens = currentGeneratorSession.messages.reduce((total, msg) => {
       const thinkContent = extractThinkContent(msg.content);
@@ -3909,24 +3937,23 @@ if (modelsResult.models.length > 0) {
               onResetBuiltIn={resetBuiltInStyle}
               onExport={exportStyle}
               importSlot={<StyleImportButton existingNames={instructionPresets.map(p => p.name)} onImport={(name, parts) => { void saveSettingsPoint("Before a style import").catch(() => {}); createStyle(name, parts); }} />}
-              otherPrompts={[
-                {
-                  id: "maker",
-                  title: "Maker instructions",
-                  hint: "How the Maker interviews you and writes cards",
-                  value: globalInstructions.generatorDefaultInstructions ?? "",
-                  fallback: DEFAULT_GENERATOR_SYSTEM_PROMPT,
-                  onChange: (v) => setGlobalInstructions(prev => ({ ...prev, generatorDefaultInstructions: v || DEFAULT_GENERATOR_SYSTEM_PROMPT })),
-                },
-                {
-                  id: "continue",
-                  title: "Keep writing",
-                  hint: "Sent when you ask a reply to keep going",
-                  value: globalInstructions.continueInstruction ?? "",
-                  fallback: DEFAULT_CONTINUE_INSTRUCTION,
-                  onChange: (v) => setGlobalInstructions(prev => ({ ...prev, continueInstruction: v || DEFAULT_CONTINUE_INSTRUCTION })),
-                },
-              ]}
+              onOpenInstructions={() => openSettings("instructions")}
+            />
+          )}
+          {view === "settings" && settingsPage === "instructions" && (
+            <InstructionsPage
+              onBack={closeSettingsPage}
+              overrides={globalInstructions.overrides ?? {}}
+              onOverride={setInstructionOverride}
+              styleName={activeStyleName ?? null}
+              styleParts={globalInstructions.instructions}
+              onPartsChange={setStyleParts}
+              partDefaults={activeStyleId === DEFAULT_INSTRUCTION_PRESET.id ? Object.fromEntries(DEFAULT_INSTRUCTION_PRESET.instructions.map(p => [p.id, p.content])) : {}}
+              onOpenStyles={() => openSettings("styles")}
+              summaryNotes={globalSettings.summarization.instructions ?? ""}
+              onSummaryNotes={(text) => setGlobalSettings(prev => ({ ...prev, summarization: { ...prev.summarization, instructions: text } }))}
+              writeInstruction={globalSettings.modelId ? writeInstruction : undefined}
+              sentPreview={sentPreview}
             />
           )}
           {view === "settings" && settingsPage === "memory" && (

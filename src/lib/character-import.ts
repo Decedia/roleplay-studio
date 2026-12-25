@@ -2,6 +2,7 @@
 
 import { Character, Message, GlobalInstructions, CharacterBook, CharacterBookEntry } from "./types";
 import { replaceMacrosSimple } from "@/components/chat/utils/macroUtils";
+import { instructionText } from "./instructions";
 
 // Generate a unique ID
 export const generateId = (): string => {
@@ -247,6 +248,22 @@ const scanForLorebookEntries = (
   return matchedContents;
 };
 
+/** Names a before/after instruction message: a style part or an app instruction. */
+export interface SentLabel {
+  label: string;
+  partId?: string;
+  key?: string;
+}
+
+/** One piece of the opening system message. */
+export interface OpeningPart {
+  text: string;
+  label: string;
+  source: "card" | "app" | "memory";
+  /** Key of the app instruction it comes from (lib/instructions.ts). */
+  key?: string;
+}
+
 // Build full system prompt with lorebook support
 // Follows guideline: [Formatting] [Context] [Main instructions] [Negative constraints at end]
 // Always returns an object with systemPrompt string, characterContext, and separate before/after instructions
@@ -265,6 +282,10 @@ export const buildFullSystemPrompt = (
   beforeContextInstructions: Message[];
   afterContextInstructions: Message[];
   inlineInstructions: Array<{ message: Message; index: number }>;
+  /** Names of the messages in beforeContextInstructions and afterContextInstructions, for "See what's sent". */
+  labels: { before: SentLabel[]; after: SentLabel[] };
+  /** The pieces of systemPrompt, in order, for "See what's sent". */
+  opening: OpeningPart[];
 } => {
   const others = group?.others ?? [];
   const cast = [character, ...others];
@@ -273,16 +294,16 @@ export const buildFullSystemPrompt = (
   const namesText = castNames.length > 1 ? `${castNames.slice(0, -1).join(", ")} and ${castNames[castNames.length - 1]}` : character.name;
   // In instructions {{char}} means everyone the model plays.
   const charLabel = isGroup ? namesText : character.name;
-  const formattingSections: string[] = [];
-  const contextSections: string[] = [];
-  const instructionSections: string[] = [];
-  const constraintSections: string[] = [];
+  // The opening system message, in order: card and persona, who the model plays, then the closing rules.
+  const opening: OpeningPart[] = [];
+  const add = (text: string, label: string, source: OpeningPart["source"], key?: string) => opening.push({ text, label, source, key });
 
   // === PROCESS INSTRUCTION LIST (SillyTavern-style) ===
   
   const beforeContextInstructions: Message[] = [];
   const afterContextInstructions: Message[] = [];
   const inlineInstructions: Array<{ message: Message; index: number }> = [];
+  const labels: { before: SentLabel[]; after: SentLabel[] } = { before: [], after: [] };
   
   if (globalInstructions?.instructions && globalInstructions.instructions.length > 0) {
     // Sort instructions by position and order
@@ -303,8 +324,10 @@ export const buildFullSystemPrompt = (
 
       if (instruction.position === "before_context") {
         beforeContextInstructions.push(msg);
+        labels.before.push({ label: instruction.name || "Untitled part", partId: instruction.id });
       } else if (instruction.position === "after_context") {
         afterContextInstructions.push(msg);
+        labels.after.push({ label: instruction.name || "Untitled part", partId: instruction.id });
       } else if (instruction.position === "inline_with_message") {
         // For inline positioning, use the inlineIndex (default to 0 if not set)
         const index = instruction.inlineIndex ?? 0;
@@ -325,25 +348,25 @@ export const buildFullSystemPrompt = (
   if (isGroup) {
     for (const member of cast) {
       const fillMember = (text: string) => replaceMacrosSimple(text, personaName, member.name);
-      contextSections.push(`[Character: ${member.name}]\n${member.description ? fillMember(member.description) : "(no description)"}`);
+      add(`[Character: ${member.name}]\n${member.description ? fillMember(member.description) : "(no description)"}`, member.name, "card");
     }
   } else if (character.description) {
-    contextSections.push(`[Character Description]\n${fill(character.description)}`);
+    add(`[Character Description]\n${fill(character.description)}`, "Character description", "card");
   }
   
   // Scenario
   if (character.scenario) {
-    contextSections.push(`[Scenario]\n${fill(character.scenario)}`);
+    add(`[Scenario]\n${fill(character.scenario)}`, "Scenario", "card");
   }
   
   // User persona info
-  contextSections.push(`[User]\nThe user is roleplaying as ${personaName}.${personaDescription ? ` ${fill(personaDescription)}` : ""}`);
+  add(instructionText("story.user", { user: personaName, persona: personaDescription ? fill(personaDescription) : "" }), "About you", "app", "story.user");
   
   // Example messages (dialogue examples)
   for (const member of cast) {
     if (!member.mesExample) continue;
     const exampleText = replaceMacrosSimple(member.mesExample, personaName, member.name);
-    contextSections.push(isGroup ? `[Example Dialogue: ${member.name}]\n${exampleText}` : `[Example Dialogue]\n${exampleText}`);
+    add(isGroup ? `[Example Dialogue: ${member.name}]\n${exampleText}` : `[Example Dialogue]\n${exampleText}`, "Example lines", "card");
   }
   
   // Lorebook content (world knowledge) - part of context
@@ -351,21 +374,18 @@ export const buildFullSystemPrompt = (
     member.characterBook ? scanForLorebookEntries(messages, member.characterBook, personaName, member.name) : []
   );
   if (lorebookContent.length > 0) {
-    contextSections.push(`[World Knowledge]\n${lorebookContent.join("\n\n")}`);
+    add(`[World Knowledge]\n${lorebookContent.join("\n\n")}`, "Lorebook", "card");
   }
   
   // === MAIN TASK INSTRUCTIONS ===
   
   // Main system prompt - use character override or default
   if (isGroup) {
-    instructionSections.push(
-      `This is a group scene. You play ${namesText}, plus any minor characters the scene needs, but never ${personaName}. ` +
-        `Start each character's part on its own line with their name in double brackets, like [[${character.name}]], and use [[Narrator]] for scene description.`
-    );
+    add(instructionText("story.group", { char: namesText, user: personaName, first: character.name }), "Group scenes", "app", "story.group");
   } else if (character.systemPrompt) {
-    instructionSections.push(fill(character.systemPrompt));
+    add(fill(character.systemPrompt), "Character's system prompt", "card");
   } else {
-    instructionSections.push(`You are ${character.name}.`);
+    add(instructionText("story.role", { char: character.name, user: personaName }), "Who the model plays", "app", "story.role");
   }
   
   // Post-history instructions go after the chat, as the card format intends:
@@ -375,6 +395,7 @@ export const buildFullSystemPrompt = (
       role: "system",
       content: `[Instructions]\n${fill(character.postHistoryInstructions)}`,
     });
+    labels.after.push({ label: "Character's own instructions" });
   }
   
   // Who replies next in a group scene, read right before the reply.
@@ -382,21 +403,22 @@ export const buildFullSystemPrompt = (
     afterContextInstructions.push({
       role: "system",
       content: group?.nextName
-        ? `[Next reply]\nOnly ${group.nextName} replies this time. Do not write lines or actions for the other characters.`
-        : `[Next reply]\nWhoever fits the moment replies: one of ${namesText}, or several of them.`,
+        ? instructionText("story.nextOne", { next: group.nextName, user: personaName })
+        : instructionText("story.nextAnyone", { char: namesText, user: personaName }),
     });
+    labels.after.push(group?.nextName ? { label: "Who replies next: one character", key: "story.nextOne" } : { label: "Who replies next: anyone", key: "story.nextAnyone" });
   }
 
   // === NEGATIVE AND FORMATTING CONSTRAINTS (at the end) ===
   
   // Formatting instructions - ensures proper paragraph breaks and readability
-  constraintSections.push("Format your responses with proper paragraph breaks, line spacing, and natural dialogue structure. Use separate paragraphs for different ideas, actions, and speech. Avoid walls of text.");
+  add(instructionText("story.paragraphs", { char: charLabel, user: personaName }), "Paragraphs", "app", "story.paragraphs");
   
   // Final instruction - core constraint at the very end
-  constraintSections.push("Stay in character at all times. Respond naturally and engage with the roleplay scenario. Do not break character or acknowledge that you are an AI.");
+  add(instructionText("story.stay", { char: charLabel, user: personaName }), "Stay in character", "app", "story.stay");
   
   // Combine: Formatting -> Context -> Instructions -> Constraints
-  const basePrompt = [...formattingSections, ...contextSections, ...instructionSections, ...constraintSections].join("\n\n");
+  const basePrompt = opening.map((part) => part.text).filter((text) => text.trim()).join("\n\n");
   
   // Prepend summary memory if available
   const systemPromptContent = summaryMemory
@@ -416,5 +438,7 @@ export const buildFullSystemPrompt = (
     beforeContextInstructions,
     afterContextInstructions,
     inlineInstructions,
+    labels,
+    opening: summaryMemory ? [{ text: `[Conversation Summary]\n${summaryMemory}`, label: "Story summary so far", source: "memory" }, ...opening] : opening,
   };
 };

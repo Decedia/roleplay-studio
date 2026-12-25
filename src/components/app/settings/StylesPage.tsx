@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { Instruction, InstructionPosition, InstructionPreset, InstructionRole } from "@/lib/types";
 import { Sheet, SheetRow } from "@/components/app/Sheet";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { Card, Field, SectionLabel, SettingsPage, areaClass, inputClass } from "./ui";
+import { Card, Chevron, Field, SectionLabel, SettingsPage, areaClass, inputClass } from "./ui";
 
 const WHERE: { id: InstructionPosition; label: string; chip: string }[] = [
   { id: "before_context", label: "Before the story", chip: "Before story" },
@@ -23,15 +23,6 @@ const chipText = (part: Instruction) => {
   return part.position === "inline_with_message" ? `${where} · ${part.inlineIndex ?? 0}` : where;
 };
 
-export interface OtherPrompt {
-  id: string;
-  title: string;
-  hint: string;
-  value: string;
-  fallback: string;
-  onChange: (value: string) => void;
-}
-
 interface StylesPageProps {
   onBack: () => void;
   styles: InstructionPreset[];
@@ -48,18 +39,18 @@ interface StylesPageProps {
   onExport: (id: string) => void;
   /** Import button and its result notes; filled by the SillyTavern importer. */
   importSlot?: ReactNode;
-  otherPrompts: OtherPrompt[];
+  /** Opens Settings > Instructions, where every other instruction lives. */
+  onOpenInstructions: () => void;
 }
 
 const newPartId = () => `instruction_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-/** Story styles: pick a style, edit its parts, and the app's other prompts. */
+/** Story styles: pick a style and edit its parts. */
 export function StylesPage(props: StylesPageProps) {
   const { styles, activeId, parts, onPartsChange } = props;
   const [editingPart, setEditingPart] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
-  const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
   const active = styles.find((s) => s.id === activeId);
 
   const patchPart = (id: string, patch: Partial<Instruction>) => onPartsChange(parts.map((p) => (p.id === id ? { ...p, ...patch } : p)));
@@ -78,7 +69,6 @@ export function StylesPage(props: StylesPageProps) {
   };
 
   const part = parts.find((p) => p.id === editingPart);
-  const prompt = props.otherPrompts.find((p) => p.id === editingPrompt);
   const menuStyle = styles.find((s) => s.id === menuFor);
 
   return (
@@ -132,17 +122,14 @@ export function StylesPage(props: StylesPageProps) {
         {props.importSlot}
       </div>
 
-      <SectionLabel>Other prompts</SectionLabel>
       <Card className="overflow-hidden">
-        {props.otherPrompts.map((p) => (
-          <button key={p.id} onClick={() => setEditingPrompt(p.id)} className="w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 text-left border-b border-line last:border-b-0 hover:bg-sunken/60">
-            <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-medium text-fg">{p.title}</span>
-              <span className="block text-[12.5px] text-fg-muted">{p.hint}</span>
-            </span>
-            {p.value && p.value !== p.fallback && <span className="label-mono">Edited</span>}
-          </button>
-        ))}
+        <button onClick={props.onOpenInstructions} className="w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 text-left hover:bg-sunken/60">
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-medium text-fg">All instructions</span>
+            <span className="block text-[12.5px] text-fg-muted">Everything else the app tells the model: Maker, Keep writing, memory, portraits</span>
+          </span>
+          <Chevron />
+        </button>
       </Card>
 
       {part && (
@@ -206,19 +193,6 @@ export function StylesPage(props: StylesPageProps) {
         </Sheet>
       )}
 
-      {prompt && (
-        <Sheet label={prompt.title} onClose={() => setEditingPrompt(null)}>
-          <div className="flex flex-col gap-3">
-            <h2 className="m-0 font-story text-[22px] font-medium text-fg">{prompt.title}</h2>
-            <p className="m-0 text-[13px] text-fg-muted">{prompt.hint}</p>
-            <textarea rows={12} value={prompt.value || prompt.fallback} onChange={(e) => prompt.onChange(e.target.value)} className={`${areaClass} font-mono text-[12.5px]`} />
-            <div className="flex gap-2">
-              <button onClick={() => prompt.onChange("")} className="btn-quiet">Reset to default</button>
-              <button onClick={() => setEditingPrompt(null)} className="btn-pen h-10 px-5 ml-auto">Done</button>
-            </div>
-          </div>
-        </Sheet>
-      )}
     </SettingsPage>
   );
 }
