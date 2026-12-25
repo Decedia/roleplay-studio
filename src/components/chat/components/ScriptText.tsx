@@ -157,10 +157,24 @@ function trimEnds(segments: TextSegment[]): TextSegment[] {
   return out.filter((s) => s.content || s.type === "sfx");
 }
 
+/** Spoken words with **bold** and *stress* drawn, instead of showing the stars. */
+function speechInline(text: string): ReactNode {
+  if (!text.includes("*")) return richInline(text);
+  return text.split(/(\*\*[^*\n]+?\*\*|\*[^*\n]+?\*)/).map((piece, i) =>
+    piece.length > 4 && piece.startsWith("**") && piece.endsWith("**") ? (
+      <strong key={i} className="font-semibold">{richInline(piece.slice(2, -2))}</strong>
+    ) : piece.length > 2 && piece.startsWith("*") && piece.endsWith("*") ? (
+      <em key={i}>{richInline(piece.slice(1, -1))}</em>
+    ) : (
+      <Fragment key={i}>{richInline(piece)}</Fragment>
+    )
+  );
+}
+
 function renderInline(segment: TextSegment, key: number, inSpeech: boolean): ReactNode {
   switch (segment.type) {
     case "dialogue":
-      return <span key={key} className="story-dialogue">&ldquo;{richInline(segment.content)}&rdquo;</span>;
+      return <span key={key} className="story-dialogue">&ldquo;{speechInline(segment.content)}&rdquo;</span>;
     case "action":
       return <em key={key} className="story-action">{richInline(segment.content)}</em>;
     case "thought":
@@ -228,7 +242,7 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
       style={{ "--spk": color } as CSSProperties}
     >
       {name && <div className="font-sans text-[12px] font-semibold mb-0.5" style={{ color }}>{name}</div>}
-      {richInline(text)}
+      {speechInline(text)}
       {pen}
     </div>
   );
@@ -249,7 +263,7 @@ function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
         ) : (
           <p key={i} className="m-0 whitespace-pre-wrap">
             {block.segments.map((s, k) =>
-              s.type === "dialogue" ? <span key={k}>&ldquo;{richInline(s.content)}&rdquo;</span>
+              s.type === "dialogue" ? <span key={k}>&ldquo;{speechInline(s.content)}&rdquo;</span>
               : s.type === "action" || s.type === "thought" ? <em key={k} className="opacity-85">{richInline(s.content)}</em>
               : s.type === "bold" ? <strong key={k}>{s.content}</strong>
               : s.type === "html" ? <SafeHtml key={k} html={s.content} />
