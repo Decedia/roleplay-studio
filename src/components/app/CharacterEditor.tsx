@@ -1,17 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Character, CharacterBookEntry } from "@/lib/types";
+import type { Character, CharacterBookEntry, CharacterPart } from "@/lib/types";
 import { exportToSillyTavern } from "@/lib/character-import";
 import { ScriptText } from "@/components/chat/components/ScriptText";
 import { Avatar } from "./Avatar";
 import { PortraitStudio, type PortraitTools } from "./PortraitStudio";
 import { toAvatar } from "@/lib/image-gen";
+import { partGroups } from "@/lib/card-parts";
+import { PartWriter, type WritePart } from "./PartWriter";
 
-type Tab = "basics" | "voice" | "openings" | "lorebook" | "advanced";
+export type EditorTab = Tab;
+type Tab = "basics" | "voice" | "parts" | "openings" | "lorebook" | "advanced";
 const TABS: { id: Tab; label: string }[] = [
   { id: "basics", label: "Basics" },
   { id: "voice", label: "Voice" },
+  { id: "parts", label: "Parts" },
   { id: "openings", label: "Openings" },
   { id: "lorebook", label: "Lorebook" },
   { id: "advanced", label: "Advanced" },
@@ -29,6 +33,10 @@ interface CharacterEditorProps {
   portrait?: PortraitTools;
   /** Open with the Portrait studio showing (from the Activity list). */
   openPortrait?: boolean;
+  /** Writes a card part with the chat model; unset when no model is connected. */
+  writePart?: WritePart;
+  /** Open on this tab (e.g. Parts, from "Add a part"). */
+  initialTab?: Tab;
 }
 
 const field = "w-full rounded-xl border border-line-strong bg-raised px-3.5 py-3 text-[15px] leading-relaxed text-fg placeholder-fg-muted focus:outline-none focus:border-you";
@@ -68,9 +76,10 @@ function sampleLine(mesExample: string, name: string): string {
 
 const TRASH = <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
 
-export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, portrait, openPortrait = false }: CharacterEditorProps) {
+export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, portrait, openPortrait = false, writePart, initialTab = "basics" }: CharacterEditorProps) {
   const [draft, setDraft] = useState<Character>(initial);
-  const [tab, setTab] = useState<Tab>("basics");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [writingPart, setWritingPart] = useState(false);
   const [tagText, setTagText] = useState((initial.tags ?? []).join(", "));
   const [savedAt, setSavedAt] = useState<number | null>(() => (isSaved ? Date.now() : null));
   const [dirty, setDirty] = useState(false);
@@ -106,6 +115,17 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
     update({ characterBook: next.length ? { ...(draft.characterBook ?? {}), entries: next } : undefined });
   const updateEntry = (index: number, patch: Partial<CharacterBookEntry>) =>
     setEntries(entries.map((e, i) => (i === index ? { ...e, ...patch } : e)));
+
+  const parts = draft.parts ?? [];
+  const setParts = (next: CharacterPart[]) => update({ parts: next.length ? next : undefined });
+  const updatePart = (id: string, patch: Partial<CharacterPart>) => setParts(parts.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const groupOf = (part: CharacterPart) => part.group?.trim().toLowerCase() || "";
+  // In a group only one part starts on, so marking one clears the others.
+  const setPartOn = (part: CharacterPart, on: boolean) => {
+    const group = groupOf(part);
+    setParts(parts.map((p) => (p.id === part.id ? { ...p, on: on || undefined } : on && group && groupOf(p) === group ? { ...p, on: undefined } : p)));
+  };
+  const groupNames = partGroups(draft).map((g) => g.name).filter(Boolean);
 
   // Uploads are shrunk like drawn portraits: full-size photos fill browser storage.
   const pickImage = (file: File | undefined) => {
@@ -161,6 +181,7 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
               className={`h-11 flex-shrink-0 border-b-2 text-[14px] transition-colors ${tab === t.id ? "border-pen text-fg font-semibold" : "border-transparent text-fg-muted hover:text-fg"}`}
             >
               {t.label}
+              {t.id === "parts" && parts.length > 0 && <span className="ml-1 font-mono text-[11px] text-fg-muted">{parts.length}</span>}
               {t.id === "lorebook" && entries.length > 0 && <span className="ml-1 font-mono text-[11px] text-fg-muted">{entries.length}</span>}
             </button>
           ))}
@@ -233,6 +254,78 @@ export function CharacterEditor({ initial, isSaved, onSave, onBack, onPlay, port
                 <div className="label-mono mb-2">How {firstName} sounds</div>
                 <ScriptText content={sample.replace(/\{\{char\}\}/gi, draft.name).replace(/\{\{user\}\}/gi, "you")} speaker={draft.name} mainCharacter={draft.name} />
               </div>
+            )}
+          </>
+        )}
+
+        {tab === "parts" && (
+          <>
+            <p className="m-0 text-[14px] text-fg-muted">Parts are extra facts you turn on per story, in New scene or the story panel. Parts in the same group are pick-one, like Married or Widow. The ones marked on start every new story.</p>
+            {partGroups(draft).map((group) => (
+              <section key={group.name.toLowerCase() || "loose"} className="flex flex-col gap-2.5">
+                <h2 className="m-0 label-mono">{group.name ? `${group.name} · pick one` : "On or off"}</h2>
+                {group.parts.map((part) => (
+                  <div key={part.id} className="rounded-2xl border border-line bg-raised p-4 flex flex-col gap-3">
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={part.name}
+                        onChange={(e) => updatePart(part.id, { name: e.target.value })}
+                        placeholder="Part name"
+                        aria-label="Part name"
+                        className="flex-1 min-w-0 bg-transparent font-story text-[18px] text-fg placeholder-fg-muted focus:outline-none"
+                      />
+                      <label className="flex items-center gap-2 text-[13px] text-fg-muted">
+                        <input type="checkbox" checked={Boolean(part.on)} onChange={(e) => setPartOn(part, e.target.checked)} className="w-4 h-4 accent-pen" />
+                        {group.name ? "Default" : "On at start"}
+                      </label>
+                      <button onClick={() => setParts(parts.filter((p) => p.id !== part.id))} className="w-9 h-9 rounded-lg flex items-center justify-center text-pen hover:bg-sunken" aria-label={`Delete ${part.name || "part"}`}>{TRASH}</button>
+                    </div>
+                    <Area value={part.text} onChange={(v) => updatePart(part.id, { text: v })} rows={3} placeholder={`What's true about ${firstName} when this is on.`} />
+                    <label className="flex items-center gap-2">
+                      <span className="text-[13px] text-fg-muted flex-shrink-0">Group</span>
+                      <input
+                        // Saved on leaving the field: regrouping while typing would move the card under your finger.
+                        key={`${part.id}-${part.group ?? ""}`}
+                        defaultValue={part.group ?? ""}
+                        onBlur={(e) => {
+                          const next = e.target.value.trim() || undefined;
+                          if (next !== part.group) updatePart(part.id, { group: next, on: undefined });
+                        }}
+                        placeholder="None: on or off"
+                        list="card-part-groups"
+                        className="flex-1 min-w-0 h-9 rounded-lg border border-line bg-page px-2.5 text-[14px] text-fg placeholder-fg-muted focus:outline-none focus:border-you"
+                      />
+                    </label>
+                  </div>
+                ))}
+              </section>
+            ))}
+            <datalist id="card-part-groups">
+              {groupNames.map((g) => <option key={g} value={g} />)}
+            </datalist>
+            <div className="rounded-2xl border border-dashed border-line-strong p-4 flex flex-col gap-3">
+              <span className="label-mono">New part</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setWritingPart(true)}
+                  disabled={!writePart || !draft.name.trim()}
+                  title={writePart ? undefined : "Connect a model first"}
+                  className="h-11 rounded-xl bg-fg text-page text-[14px] font-semibold disabled:opacity-40"
+                >
+                  ✎ Write it for me
+                </button>
+                <button onClick={() => setParts([...parts, { id: crypto.randomUUID(), name: "", text: "" }])} className="btn-quiet h-11">I&apos;ll write it</button>
+              </div>
+            </div>
+            {writingPart && writePart && (
+              <PartWriter
+                characterId={draft.id}
+                name={draft.name}
+                groups={groupNames}
+                write={(_, ask, signal, change) => writePart(draft.id, ask, signal, change, draft)}
+                onAdd={(part) => setParts([...parts, part])}
+                onClose={() => setWritingPart(false)}
+              />
             )}
           </>
         )}

@@ -3,6 +3,7 @@
 import { Character, Message, GlobalInstructions, CharacterBook, CharacterBookEntry } from "./types";
 import { replaceMacrosSimple } from "@/components/chat/utils/macroUtils";
 import { instructionText } from "./instructions";
+import { parseParts, pickedParts } from "./card-parts";
 
 // Generate a unique ID
 export const generateId = (): string => {
@@ -82,6 +83,7 @@ export const parseSillyTavernCard = (json: unknown): Character | null => {
     tags: strings(data.tags),
     alternateGreetings: strings(data.alternate_greetings),
     characterBook: parseCharacterBook(data.character_book),
+    parts: parseParts((data.extensions as Record<string, unknown> | undefined)?.roleplay_studio_parts),
     createdAt: Date.now(),
   };
 };
@@ -129,7 +131,7 @@ export const exportToSillyTavern = (character: Character): string => {
       creator: "",
       character_version: "",
       character_book: book,
-      extensions: {},
+      extensions: character.parts?.length ? { roleplay_studio_parts: character.parts } : {},
     },
   };
   return JSON.stringify(card, null, 2);
@@ -275,7 +277,9 @@ export const buildFullSystemPrompt = (
   globalInstructions?: GlobalInstructions,
   summaryMemory?: string,
   /** Group scene: the other characters, and who replies next (unset: anyone). */
-  group?: { others: Character[]; nextName?: string }
+  group?: { others: Character[]; nextName?: string },
+  /** Card parts the story turned on, by character id (unset: each card's defaults). */
+  partPicks?: Record<string, string[]>
 ): {
   systemPrompt: string;
   characterContext: Message;
@@ -354,6 +358,19 @@ export const buildFullSystemPrompt = (
     add(`[Character Description]\n${fill(character.description)}`, "Character description", "card");
   }
   
+  // Card parts this story turned on, right after the description they add to
+  for (const member of cast) {
+    const parts = pickedParts(member, partPicks);
+    if (!parts.length) continue;
+    const fillMember = (text: string) => replaceMacrosSimple(text, personaName, member.name);
+    add(
+      instructionText("story.parts", { char: member.name, parts: parts.map((part) => fillMember(part.text.trim())).join("\n\n") }),
+      `Card parts: ${parts.map((part) => part.name || "Untitled").join(", ")}`,
+      "app",
+      "story.parts"
+    );
+  }
+
   // Scenario
   if (character.scenario) {
     add(`[Scenario]\n${fill(character.scenario)}`, "Scenario", "card");

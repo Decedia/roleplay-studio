@@ -32,7 +32,20 @@ export interface Character {
   characterBook?: CharacterBook; // Lorebook for dynamic context
   // Alternate greetings
   alternateGreetings?: string[];
+  /** Switchable parts the player turns on per story (Married / Widow, a secret). */
+  parts?: CharacterPart[];
   createdAt: number;
+}
+
+/** Extra card text sent when it's on. Parts sharing a group are pick-one. */
+export interface CharacterPart {
+  id: string;
+  name: string;
+  text: string;
+  /** Pick-one group name; unset means a plain on/off part. */
+  group?: string;
+  /** On when a story starts. */
+  on?: boolean;
 }
 
 // Character Book (Lorebook) - dynamic context based on keywords
@@ -137,6 +150,8 @@ export interface Conversation {
   nextSpeakerId?: string;
   /** The story this one was branched from, by "Branch from here". */
   branchOf?: { id: string; title: string };
+  /** Card parts this story uses, by character id; a character not listed uses its defaults. */
+  partPicks?: Record<string, string[]>;
 }
 
 // Generator conversation (standalone session for character generation)
