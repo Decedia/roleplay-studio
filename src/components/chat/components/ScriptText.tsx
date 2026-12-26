@@ -321,9 +321,46 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming,
   const penMark = <span className="inline-block w-0.5 h-5 ml-0.5 align-[-3px] bg-current animate-pulse" />;
 
   if (isUser) {
+    const blocks = scriptBlocks(content);
+    const marked = blocks.some((b) => b.kind === "block" || b.segments.some((seg) => seg.type !== "narration"));
+    // Plain text with no marks reads as something said: one bubble, as before.
+    if (!marked) {
+      return (
+        <div className="story-text flex flex-col font-story">
+          <YouBubble content={content} pen={streaming ? penMark : null} />
+        </div>
+      );
+    }
+    // Marked text is laid out like a reply, on the right: speech in bubbles,
+    // actions and narration as lines between them.
+    const youLine = (segments: TextSegment[], key: string, quiet: boolean) => (
+      <p
+        key={key}
+        className={`m-0 self-end max-w-[88%] text-right whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] story-action" : "text-[17px] leading-[1.6] text-ink"}`}
+      >
+        {segments.map((seg, k) => renderInline(seg, k, false))}
+      </p>
+    );
     return (
-      <div className="story-text flex flex-col font-story">
-        <YouBubble content={content} pen={streaming ? penMark : null} />
+      <div className="story-text flex flex-col gap-2 font-story">
+        {blocks.map((block, i) => {
+          if (block.kind === "block") {
+            return block.segment.type === "html" ? <SafeHtml key={i} html={block.segment.content} block /> : (
+              <pre key={i} className="self-end font-mono text-sm bg-sunken rounded-xl p-3 overflow-x-auto whitespace-pre"><code>{block.segment.content}</code></pre>
+            );
+          }
+          if (block.kind === "speech" && block.segments.some((seg) => seg.type === "dialogue")) {
+            const { lead, said, after } = splitSpeech(block.segments);
+            return (
+              <Fragment key={i}>
+                {lead.length > 0 && youLine(lead, `${i}l`, true)}
+                <div className="bubble bubble-you self-end max-w-[88%] text-[17px] leading-[1.5] whitespace-pre-wrap break-words">{speechInline(said)}</div>
+                {after.length > 0 && youLine(after, `${i}a`, true)}
+              </Fragment>
+            );
+          }
+          return youLine(block.segments, String(i), block.kind !== "narration");
+        })}
       </div>
     );
   }
