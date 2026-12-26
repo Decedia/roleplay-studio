@@ -248,35 +248,6 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
   );
 }
 
-/** The player's turn: one bubble on the right, actions in italics inside it. */
-function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
-  const blocks = scriptBlocks(content);
-  return (
-    <div className="bubble bubble-you self-end max-w-[88%] text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
-      {blocks.map((block, i) =>
-        block.kind === "block" ? (
-          block.segment.type === "html" ? (
-            <SafeHtml key={i} html={block.segment.content} block />
-          ) : (
-            <pre key={i} className="font-mono text-sm whitespace-pre-wrap m-0">{block.segment.content}</pre>
-          )
-        ) : (
-          <p key={i} className="m-0 whitespace-pre-wrap">
-            {block.segments.map((s, k) =>
-              s.type === "dialogue" ? <span key={k}>&ldquo;{speechInline(s.content)}&rdquo;</span>
-              : s.type === "action" || s.type === "thought" ? <em key={k} className="opacity-85">{richInline(s.content)}</em>
-              : s.type === "bold" ? <strong key={k}>{s.content}</strong>
-              : s.type === "html" ? <SafeHtml key={k} html={s.content} />
-              : <span key={k}>{s.content}</span>
-            )}
-            {i === blocks.length - 1 && pen}
-          </p>
-        )
-      )}
-    </div>
-  );
-}
-
 interface ScriptTextProps {
   content: string;
   /** Who is speaking when the text has no [[Name]] tags. */
@@ -322,17 +293,8 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming,
 
   if (isUser) {
     const blocks = scriptBlocks(content);
-    const marked = blocks.some((b) => b.kind === "block" || b.segments.some((seg) => seg.type !== "narration"));
-    // Plain text with no marks reads as something said: one bubble, as before.
-    if (!marked) {
-      return (
-        <div className="story-text flex flex-col font-story">
-          <YouBubble content={content} pen={streaming ? penMark : null} />
-        </div>
-      );
-    }
-    // Marked text is laid out like a reply, on the right: speech in bubbles,
-    // actions and narration as lines between them.
+    // Laid out like a reply, on the right: speech in bubbles, actions and
+    // narration (also plain text with no marks) as lines between them.
     const youLine = (segments: TextSegment[], key: string, quiet: boolean) => (
       <p
         key={key}
