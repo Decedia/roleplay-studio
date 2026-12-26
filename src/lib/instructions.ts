@@ -144,6 +144,21 @@ Answer in exactly this shape and nothing else:
 Name: <a short name for the instruction, 2-5 words>
 <the instruction>`;
 
+const PART_PROMPT = `You write one switchable part of a roleplay character card. A part is a short block of facts the player can turn on for a story, such as a relationship, a past event, a secret or a change in circumstances. It is sent right after the character's description, so it must fit that character.
+
+Rules for the part:
+- Write it in third person, present tense, as facts about {{char}}: what is true, how it shows in what they say and do.
+- Keep everything the user asked for, and invent only small details that fit the description.
+- Keep it short: two to five sentences.
+- Call the player's character {{user}} if they appear; the app fills in the name.
+- If it is one of several options for the same thing (married, widowed, divorced), give a short group name for that thing (Marriage). Otherwise leave the group empty.
+- Use no headings and no markdown.
+
+Answer in exactly this shape and nothing else:
+Name: <a short name, 1-4 words>
+Group: <a short group name, or nothing>
+<the part>`;
+
 export const BUILT_IN_INSTRUCTIONS: BuiltInInstruction[] = [
   {
     key: "story.role",
@@ -194,6 +209,16 @@ export const BUILT_IN_INSTRUCTIONS: BuiltInInstruction[] = [
     about: "Tells the model who you play. Your persona's description, and how they know the character if you linked them, fill {{persona}}.",
     slots: [USER, { name: "persona", means: "your persona's description" }],
     text: "[User]\nThe user is roleplaying as {{user}}. {{persona}}",
+  },
+  {
+    key: "story.parts",
+    group: "story",
+    name: "Card parts",
+    chip: "Every reply",
+    when: "Every reply, when a story has card parts turned on",
+    about: "Sent right after the character description, with the text of each part that's on.",
+    slots: [CHAR, { name: "parts", means: "the text of the parts that are on" }],
+    text: "[{{char}} in this story]\nThese facts hold in this story. Where they differ from the description, follow these.\n{{parts}}",
   },
   {
     key: "story.paragraphs",
@@ -285,6 +310,17 @@ export const BUILT_IN_INSTRUCTIONS: BuiltInInstruction[] = [
     about: "Asks the Maker to pick the card up where it stopped.",
     slots: [],
     text: "Your last reply was cut off in the middle of the character card JSON. Continue EXACTLY where it stopped, starting with the very next character. Do not repeat anything, do not restart the card, and add no other text. Finish the JSON and close the code block.",
+  },
+  {
+    key: "maker.part",
+    group: "maker",
+    name: "Part writer",
+    chip: "On tap",
+    when: "When you tap Write it for me on a new card part",
+    about: "The character's description and what you asked for are sent after it.",
+    slots: [CHAR],
+    warning: "The app reads the first two lines as the name and group. Keep \"Name:\" and \"Group:\" on them.",
+    text: PART_PROMPT,
   },
   {
     key: "persona.write",
@@ -464,6 +500,22 @@ export function fillSlots(text: string, slots: Record<string, string>): string {
 export function instructionText(key: string, slots: Record<string, string> = {}): string {
   const text = overrides[key] ?? defaultInstructionText(key);
   return Object.keys(slots).length ? fillSlots(text, slots).trim() : text;
+}
+
+/** Splits the part writer's answer into name, group and text. */
+export function parseWrittenPart(answer: string): { name: string; group: string; text: string } {
+  const lines = answer.replace(/```[a-z]*\n?|```/g, "").trim().split("\n");
+  let name = "";
+  let group = "";
+  const clean = (v: string) => v.replace(/^[*"'\s]+|[*"'\s]+$/g, "");
+  while (lines.length) {
+    const m = lines[0].match(/^\**\s*(name|group)\s*:\**\s*(.*)$/i);
+    if (!m) break;
+    if (m[1].toLowerCase() === "name") name = clean(m[2]);
+    else group = clean(m[2]).replace(/^(none|nothing|-|n\/a)$/i, "");
+    lines.shift();
+  }
+  return { name, group, text: lines.join("\n").trim() };
 }
 
 /** Splits the writer's answer into a name and the instruction. */

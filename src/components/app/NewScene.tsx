@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import type { Character, Persona } from "@/lib/types";
 import { ScriptText } from "@/components/chat/components/ScriptText";
+import { PartPicks } from "./PartPicks";
+import { partGroups, picksFor } from "@/lib/card-parts";
 import { Avatar } from "./Avatar";
 import { Sheet } from "./Sheet";
 import { PersonaForm } from "./PersonasPage";
@@ -14,7 +16,7 @@ interface NewSceneProps {
   initialPersonaId?: string;
   onBack: () => void;
   /** castIds: the other characters of a group scene, in the order picked. */
-  onStart: (character: Character, persona: Persona, opening: string, castIds: string[]) => void;
+  onStart: (character: Character, persona: Persona, opening: string, castIds: string[], partPicks?: Record<string, string[]>) => void;
   /** Adds a persona and returns it, so it can be picked right away. */
   onCreatePersona: (name: string, description: string) => Persona;
   onNewCharacter: () => void;
@@ -41,6 +43,8 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
   const [personaId, setPersonaId] = useState(initialPersonaId ?? personas[0]?.id);
   const [openingIndex, setOpeningIndex] = useState(0);
   const [addingPersona, setAddingPersona] = useState(false);
+  // Card parts picked for this story, by character id; untouched characters use their card's defaults.
+  const [partPicks, setPartPicks] = useState<Record<string, string[]>>({});
   const openingsRef = useRef<HTMLDivElement>(null);
 
   const character = characters.find((c) => c.id === characterId) ?? null;
@@ -67,6 +71,11 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
   };
 
   const canStart = Boolean(character && persona);
+  const withParts = castIds.map((id) => characters.find((c) => c.id === id)).filter((c): c is Character => Boolean(c && partGroups(c).length));
+  const startPicks = () => {
+    const picks = Object.fromEntries(withParts.map((c) => [c.id, picksFor(c, partPicks)]));
+    return Object.keys(picks).length ? picks : undefined;
+  };
 
   return (
     <div className="min-h-full flex flex-col">
@@ -122,6 +131,13 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
           </div>
         )}
       </section>
+
+      {withParts.map((c) => (
+        <section key={c.id} className="flex flex-col gap-3" aria-label={`${c.name} in this story`}>
+          <h2 className="m-0 label-mono">{c.name.split(" ")[0]} in this story</h2>
+          <PartPicks character={c} picks={picksFor(c, partPicks)} onChange={(picks) => setPartPicks((prev) => ({ ...prev, [c.id]: picks }))} />
+        </section>
+      ))}
 
       <section className="flex flex-col gap-3" aria-labelledby="ns-you">
         <h2 id="ns-you" className="m-0 label-mono">2 · You play as</h2>
@@ -206,7 +222,7 @@ export function NewScene({ characters, personas, initialCharacterId, initialPers
       <div className="fixed lg:static bottom-0 left-0 right-0 z-50 px-5 lg:px-0 py-3 lg:py-0 bg-page lg:bg-transparent border-t border-line lg:border-0">
         <button
           disabled={!canStart}
-          onClick={() => character && persona && onStart(character, persona, openings[openingIndex] ?? character.firstMessage, castIds.slice(1))}
+          onClick={() => character && persona && onStart(character, persona, openings[openingIndex] ?? character.firstMessage, castIds.slice(1), startPicks())}
           className="btn-pen w-full h-[52px] text-[16px]"
         >
           Start scene

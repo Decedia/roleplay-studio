@@ -25,6 +25,8 @@ interface CastGridProps {
   /** Saves a persona made for this character and returns its id. */
   onSavePersona: (character: Character, draft: PersonaDraft) => string;
   onStartSceneAs: (character: Character, personaId: string) => void;
+  /** Opens the part writer for this character ("Add a part"). */
+  onAddPart?: (character: Character) => void;
   /** Import result or error, shown above the grid. */
   notice?: ReactNode;
 }
@@ -35,7 +37,7 @@ function plain(text: string, name: string): string {
   return text.replace(/\{\{char\}\}/gi, name).replace(/\{\{user\}\}/gi, "you").replace(/[*_"]/g, "").replace(/\s+/g, " ").trim();
 }
 
-export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCreate, onImport, onStartScene, onEdit, onDelete, generatePersona, onSavePersona, onStartSceneAs, notice }: CastGridProps) {
+export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCreate, onImport, onStartScene, onEdit, onDelete, generatePersona, onSavePersona, onStartSceneAs, onAddPart, notice }: CastGridProps) {
   const [personaFor, setPersonaFor] = useState<Character | null>(null);
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
@@ -183,6 +185,14 @@ export function CastGrid({ characters, lastPlayed, sortOrder, onSortOrder, onCre
             hint="AI writes who you are to them"
             onClick={() => { setPersonaFor(menuFor); setMenuFor(null); }}
           />
+          {onAddPart && (
+            <SheetRow
+              icon={<svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /><path strokeLinecap="round" d="M16.5 4v6M13.5 7h6" /></svg>}
+              title="Add a part"
+              hint={`AI writes a switchable part, like married or widowed${menuFor.parts?.length ? ` · has ${menuFor.parts.length}` : ""}`}
+              onClick={() => { onAddPart(menuFor); setMenuFor(null); }}
+            />
+          )}
           <SheetRow
             danger
             icon={<svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>}

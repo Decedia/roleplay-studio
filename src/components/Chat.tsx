@@ -30,7 +30,7 @@ import {
   type SummarizationResult,
 } from "@/lib/summarization";
 import { readCharacterFile, buildFullSystemPrompt } from "@/lib/character-import";
-import type { Persona, Character, Conversation, GlobalSettings, GlobalInstructions, AutoExportSettings, ConnectionStatus, SummarizationSettings } from "@/lib/types";
+import type { Persona, Character, CharacterPart, Conversation, GlobalSettings, GlobalInstructions, AutoExportSettings, ConnectionStatus, SummarizationSettings } from "@/lib/types";
 import { CharacterBook, ProviderProfile, GeneratorConversation, Instruction, InstructionRole, InstructionPosition, InstructionPreset } from "@/lib/types";
 import { replaceMacros as replaceMacrosWithContext, type MacroContext } from "@/components/chat/utils/macroUtils";
 
@@ -58,7 +58,10 @@ import { NewScene } from "@/components/app/NewScene";
 import { CastGrid } from "@/components/app/CastGrid";
 import { personaContextText, personaPromptMessages, parsePersonaReply, type PersonaDraft, type PersonaRequest } from "@/lib/persona-maker";
 import { SettingsHome, type SettingsSection } from "@/components/app/SettingsHome";
-import { CharacterEditor } from "@/components/app/CharacterEditor";
+import { CharacterEditor, type EditorTab } from "@/components/app/CharacterEditor";
+import { PartWriter, type WritePart } from "@/components/app/PartWriter";
+import { PartPicks } from "@/components/app/PartPicks";
+import { partGroups, picksFor } from "@/lib/card-parts";
 import { PersonasPage } from "@/components/app/PersonasPage";
 import { MakerHome } from "@/components/app/MakerHome";
 import { ConnectionPage } from "@/components/app/settings/ConnectionPage";
@@ -80,7 +83,7 @@ import { extractErrorMessage } from "@/lib/errorUtils";
 import { REPLY_LENGTH_CAPS, autoMaxTokens, limitsForModel, type ReplyLength } from "@/lib/token-limits";
 import { cardStart, findCard, joinContinuation } from "@/lib/card-json";
 import { PLAN_LIMIT, learnedPaidModels, rememberPaidModel } from "@/lib/cloudflare-plan";
-import { DEFAULT_MAKER_PROMPT, cleanOverrides, instructionText, parseWrittenInstruction, setInstructionOverrides } from "@/lib/instructions";
+import { DEFAULT_MAKER_PROMPT, cleanOverrides, instructionText, parseWrittenInstruction, parseWrittenPart, setInstructionOverrides } from "@/lib/instructions";
 
 // Default generator system prompt for SillyTavern character creation.
 // The generator interviews the user first and only writes the character card
@@ -842,7 +845,9 @@ export default function Chat() {
   // Ref to store last session for continue functionality
   
   // Character being edited on the full-page editor, and the screen to return to.
-  const [editorTarget, setEditorTarget] = useState<{ character: Character; isSaved: boolean; returnTo: ViewType; openPortrait?: boolean; nonce?: number } | null>(null);
+  const [editorTarget, setEditorTarget] = useState<{ character: Character; isSaved: boolean; returnTo: ViewType; openPortrait?: boolean; nonce?: number; tab?: EditorTab } | null>(null);
+  // Character the part writer sheet is open for (Cast menu and story panel).
+  const [partWriterFor, setPartWriterFor] = useState<Character | null>(null);
   const [characterSortOrder, setCharacterSortOrder] = useState<'added' | 'lastChat' | 'name'>('added');
   // Open settings page (null = the Settings list) and the screen it was opened from.
   const [settingsPage, setSettingsPage] = useState<SettingsPageId | null>(null);
@@ -2322,7 +2327,7 @@ if (modelsResult.models.length > 0) {
 
 
   /** Opens the full-page editor for a character, or for a new one (optionally prefilled). */
-  const openCharacterEditor = (character?: Character, prefill: Partial<Character> = {}, saveNow = false) => {
+  const openCharacterEditor = (character?: Character, prefill: Partial<Character> = {}, saveNow = false, tab?: EditorTab) => {
     const draft: Character = character ?? {
       id: crypto.randomUUID(),
       name: "",
@@ -2333,7 +2338,7 @@ if (modelsResult.models.length > 0) {
     };
     // A card from Maker goes straight into the cast; the editor is for review.
     if (saveNow && draft.name.trim()) saveCharacter(draft);
-    setEditorTarget({ character: draft, isSaved: Boolean(character) || (saveNow && Boolean(draft.name.trim())), returnTo: view === "character" ? "cast" : view });
+    setEditorTarget({ character: draft, isSaved: Boolean(character) || (saveNow && Boolean(draft.name.trim())), returnTo: view === "character" ? "cast" : view, tab });
     setView("character");
   };
 
@@ -2518,7 +2523,7 @@ if (modelsResult.models.length > 0) {
   };
 
   /** Starts a story: the chosen opening becomes the character's first line. */
-  const createConversation = (character: Character, persona: Persona, greeting: string, castIds: string[] = []) => {
+  const createConversation = (character: Character, persona: Persona, greeting: string, castIds: string[] = [], partPicks?: Record<string, string[]>) => {
     const opening = replaceMacros(greeting, persona.name, character.name).trim();
     const now = Date.now();
     const newConversation: Conversation = {
@@ -2530,6 +2535,7 @@ if (modelsResult.models.length > 0) {
       updatedAt: now,
       summaryMemory: undefined,
       lastSummarizedIndex: 0,
+      ...(partPicks ? { partPicks } : {}),
       ...(castIds.length > 0
         ? {
             castIds,
@@ -2737,7 +2743,8 @@ if (modelsResult.models.length > 0) {
         history,
         globalInstructions,
         currentConversation.summaryMemory,
-        sceneGroup(currentConversation)
+        sceneGroup(currentConversation),
+        currentConversation.partPicks
       );
 
       // With a summary, only messages after the summarized part are sent.
@@ -3586,6 +3593,41 @@ if (modelsResult.models.length > 0) {
     return written;
   };
 
+  const writePart: WritePart = async (characterId, ask, signal, change, draft) => {
+    const character = draft ?? characters.find((c) => c.id === characterId);
+    if (!character) throw new Error("that character is gone");
+    const system = `${instructionText("maker.part", { char: character.name })}\n\n[${character.name}]\n${replaceMacros(character.description, "{{user}}", character.name).slice(0, 2000)}`;
+    const others = (character.parts ?? []).filter((p) => p.name.trim()).map((p) => `${p.name}${p.group ? ` (${p.group})` : ""}`);
+    const user = [
+      others.length ? `Parts the card already has: ${others.join(", ")}` : "",
+      `What I want: ${ask}`,
+      change ? `Your last version:\nName: ${change.previous.name}\nGroup: ${change.previous.group}\n${change.previous.text}\n\nChange it like this: ${change.request}` : "",
+    ].filter(Boolean).join("\n\n");
+    const controller = new AbortController();
+    signal.addEventListener("abort", () => controller.abort(), { once: true });
+    const response = await sendChatMessage(
+      [{ role: "system", content: system }, { role: "user", content: user }],
+      activeChatConfig(),
+      { temperature: 0.8, maxTokens: 800, topP: 1, topK: 40, enableThinking: false, abortController: controller }
+    );
+    if (response.error) throw new Error(extractErrorMessage(response.error));
+    const written = parseWrittenPart(removeThinkTags(response.content || ""));
+    if (!written.text) throw new Error("the model sent an empty reply");
+    return written;
+  };
+
+  /** Adds a written part to a saved character's card. */
+  const addPartTo = (character: Character, part: CharacterPart) => {
+    const fresh = characters.find((c) => c.id === character.id) ?? character;
+    saveCharacter({ ...fresh, parts: [...(fresh.parts ?? []), part] });
+  };
+
+  /** Turns a story's card parts on or off for one character. */
+  const setStoryPicks = (character: Character, picks: string[]) => {
+    if (!currentConversation) return;
+    patchCurrentConversation({ partPicks: { ...(currentConversation.partPicks ?? {}), [character.id]: picks } });
+  };
+
   /** The next reply of the open (or latest) story, block by block, for Settings > Instructions. */
   const sentPreview = (): { title: string; blocks: SentBlock[] } | null => {
     const conversation = currentConversation ?? [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -3601,7 +3643,8 @@ if (modelsResult.models.length > 0) {
       conversation.messages,
       globalInstructions,
       conversation.summaryMemory,
-      others.length ? { others, nextName } : undefined
+      others.length ? { others, nextName } : undefined,
+      conversation.partPicks
     );
     const SOURCE = { card: "Your card", app: "App", memory: "Memory" } as const;
     const lines = conversation.messages.filter((m) => !m.isContinue && m.role !== "system");
@@ -3812,7 +3855,8 @@ if (modelsResult.models.length > 0) {
           .map((id) => characters.find((c) => c.id === id))
           .filter((c): c is Character => Boolean(c));
         return others.length > 0 ? { others } : undefined;
-      })()
+      })(),
+      currentConversation.partPicks
     );
     const systemTokens = estimateTokens(systemPrompt);
     
@@ -4139,6 +4183,19 @@ if (modelsResult.models.length > 0) {
               }}
               portrait={portraitTools}
               openPortrait={editorTarget.openPortrait}
+              writePart={globalSettings.modelId ? writePart : undefined}
+              initialTab={editorTarget.tab}
+            />
+          )}
+
+          {partWriterFor && (
+            <PartWriter
+              characterId={partWriterFor.id}
+              name={partWriterFor.name}
+              groups={partGroups(characters.find((c) => c.id === partWriterFor.id) ?? partWriterFor).map((g) => g.name).filter(Boolean)}
+              write={writePart}
+              onAdd={(part) => addPartTo(partWriterFor, part)}
+              onClose={() => setPartWriterFor(null)}
             />
           )}
 
@@ -4170,6 +4227,7 @@ if (modelsResult.models.length > 0) {
               generatePersona={generatePersonaFor}
               onSavePersona={(character, draft) => addPersona(draft.name, draft.description, { characterId: character.id, relationship: draft.relationship }).id}
               onStartSceneAs={(character, personaId) => openNewScene({ characterId: character.id, personaId })}
+              onAddPart={(character) => (globalSettings.modelId ? setPartWriterFor(character) : openCharacterEditor(character, {}, false, "parts"))}
               notice={
                 importError ? (
                   <div className="bg-pen-tint border border-pen-line rounded-xl px-4 py-3 text-pen text-sm">{importError}</div>
@@ -4958,6 +5016,34 @@ if (modelsResult.models.length > 0) {
                   + Add a character
                 </button>
               )}
+              {[selectedCharacter, ...sceneOthers(currentConversation)].map((member) => {
+                const fresh = characters.find((c) => c.id === member.id) ?? member;
+                const hasParts = partGroups(fresh).length > 0;
+                return (
+                  <div key={`parts-${member.id}`} className={`${card} p-3.5 flex flex-col gap-3`}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-story text-[16px] text-fg">{member.name.split(" ")[0]}&apos;s parts</span>
+                      {hasParts && <span className="text-[12px] text-fg-muted">From the next reply</span>}
+                    </div>
+                    {hasParts ? (
+                      <PartPicks character={fresh} picks={picksFor(fresh, currentConversation.partPicks)} onChange={(picks) => setStoryPicks(fresh, picks)} />
+                    ) : (
+                      <p className="m-0 -mt-1 text-[13px] text-fg-muted">Switchable facts, like married or widowed, that you turn on per story.</p>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => (globalSettings.modelId ? setPartWriterFor(fresh) : (setShowScenePanel(false), openCharacterEditor(fresh, {}, false, "parts")))}
+                        className="btn-quiet h-10 flex-1"
+                      >
+                        + Add a part
+                      </button>
+                      <button onClick={() => { setShowScenePanel(false); openCharacterEditor(fresh, {}, false, "parts"); }} className="btn-quiet h-10 flex-1">
+                        Edit parts
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
               {selectedPersona && (
                 <div className={`${card} p-3 flex items-center gap-3`}>
                   <span className="w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-story text-lg text-on-you bg-you">
