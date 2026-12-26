@@ -54,7 +54,9 @@ export function PersonaForm({ initial, linkedName, submitLabel, onSubmit, onCanc
     };
     reader.readAsDataURL(file);
   };
+  // The portrait page sits outside the form: its buttons would submit it and close the form.
   return (
+    <>
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
@@ -84,16 +86,6 @@ export function PersonaForm({ initial, linkedName, submitLabel, onSubmit, onCanc
         </div>
       )}
       {imageError && <p className="m-0 text-[13px] text-pen">{imageError}</p>}
-      {drawing && picture?.tools && (
-        <PortraitStudio
-          characterId={picture.jobId}
-          name={name}
-          description={description}
-          tools={picture.tools}
-          onUse={setAvatar}
-          onClose={() => setDrawing(false)}
-        />
-      )}
       <label className="flex flex-col gap-1.5">
         <span className="text-[14px] font-semibold text-fg">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} className={field} autoFocus={autoFocus} placeholder="e.g. Kael" />
@@ -122,6 +114,17 @@ export function PersonaForm({ initial, linkedName, submitLabel, onSubmit, onCanc
         <button type="submit" disabled={!name.trim()} className={`btn-pen h-11 px-5 text-[15px] ${onCancel ? "" : "w-full"}`}>{submitLabel}</button>
       </div>
     </form>
+      {drawing && picture?.tools && (
+        <PortraitStudio
+          characterId={picture.jobId}
+          name={name}
+          description={description}
+          tools={picture.tools}
+          onUse={setAvatar}
+          onClose={() => setDrawing(false)}
+        />
+      )}
+    </>
   );
 }
 
