@@ -248,35 +248,6 @@ function Bubble({ name, color, text, pen }: { name: string | null; color: string
   );
 }
 
-/** The player's turn: one bubble on the right, actions in italics inside it. */
-function YouBubble({ content, pen }: { content: string; pen: ReactNode }) {
-  const blocks = scriptBlocks(content);
-  return (
-    <div className="bubble bubble-you self-end max-w-[88%] text-[17px] leading-[1.5] flex flex-col gap-2 break-words">
-      {blocks.map((block, i) =>
-        block.kind === "block" ? (
-          block.segment.type === "html" ? (
-            <SafeHtml key={i} html={block.segment.content} block />
-          ) : (
-            <pre key={i} className="font-mono text-sm whitespace-pre-wrap m-0">{block.segment.content}</pre>
-          )
-        ) : (
-          <p key={i} className="m-0 whitespace-pre-wrap">
-            {block.segments.map((s, k) =>
-              s.type === "dialogue" ? <span key={k}>&ldquo;{speechInline(s.content)}&rdquo;</span>
-              : s.type === "action" || s.type === "thought" ? <em key={k} className="opacity-85">{richInline(s.content)}</em>
-              : s.type === "bold" ? <strong key={k}>{s.content}</strong>
-              : s.type === "html" ? <SafeHtml key={k} html={s.content} />
-              : <span key={k}>{s.content}</span>
-            )}
-            {i === blocks.length - 1 && pen}
-          </p>
-        )
-      )}
-    </div>
-  );
-}
-
 interface ScriptTextProps {
   content: string;
   /** Who is speaking when the text has no [[Name]] tags. */
@@ -321,9 +292,37 @@ export function ScriptText({ content, speaker, mainCharacter, isUser, streaming,
   const penMark = <span className="inline-block w-0.5 h-5 ml-0.5 align-[-3px] bg-current animate-pulse" />;
 
   if (isUser) {
+    const blocks = scriptBlocks(content);
+    // Laid out like a reply, on the right: speech in bubbles, actions and
+    // narration (also plain text with no marks) as lines between them.
+    const youLine = (segments: TextSegment[], key: string, quiet: boolean) => (
+      <p
+        key={key}
+        className={`m-0 self-end max-w-[88%] text-right whitespace-pre-wrap break-words ${quiet ? "italic text-[16px] leading-[1.55] story-action" : "text-[17px] leading-[1.6] text-ink"}`}
+      >
+        {segments.map((seg, k) => renderInline(seg, k, false))}
+      </p>
+    );
     return (
-      <div className="story-text flex flex-col font-story">
-        <YouBubble content={content} pen={streaming ? penMark : null} />
+      <div className="story-text flex flex-col gap-2 font-story">
+        {blocks.map((block, i) => {
+          if (block.kind === "block") {
+            return block.segment.type === "html" ? <SafeHtml key={i} html={block.segment.content} block /> : (
+              <pre key={i} className="self-end font-mono text-sm bg-sunken rounded-xl p-3 overflow-x-auto whitespace-pre"><code>{block.segment.content}</code></pre>
+            );
+          }
+          if (block.kind === "speech" && block.segments.some((seg) => seg.type === "dialogue")) {
+            const { lead, said, after } = splitSpeech(block.segments);
+            return (
+              <Fragment key={i}>
+                {lead.length > 0 && youLine(lead, `${i}l`, true)}
+                <div className="bubble bubble-you self-end max-w-[88%] text-[17px] leading-[1.5] whitespace-pre-wrap break-words">{speechInline(said)}</div>
+                {after.length > 0 && youLine(after, `${i}a`, true)}
+              </Fragment>
+            );
+          }
+          return youLine(block.segments, String(i), block.kind !== "narration");
+        })}
       </div>
     );
   }
